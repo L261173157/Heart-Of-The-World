@@ -87,6 +87,7 @@ func _release(action: String) -> void:
 	Input.parse_input_event(event)
 
 func _run() -> void:
+	await _ground_contact_feedback()
 	await _eight_directions()
 	await _combat_wall_lifecycle()
 	await _authored_anchor()
@@ -96,6 +97,41 @@ func _run() -> void:
 	WorldSim.stop()
 	print("=== ACTOR ALIGNMENT %s (%d checks) ===" % ["PASS" if _fails == 0 else "FAIL", _checks])
 	get_tree().quit(0 if _fails == 0 else 1)
+
+func _ground_contact_feedback() -> void:
+	var player := _player(Vector2(21888.25, 60301.375))
+	var shadow: ShadowBlob = player.get_node("GroundContactShadow")
+	var origin := shadow.position
+	_check(shadow.contact_core_enabled and is_equal_approx(shadow.contact_strength, 1.0),
+		"玩家站立时使用完整接触阴影")
+	var monster_shadow := ShadowBlob.new()
+	_check(not monster_shadow.contact_core_enabled, "怪物仍保留原阴影")
+	monster_shadow.free()
+	TouchInput.joystick_active = true
+	TouchInput.move_vector = Vector2.RIGHT * 0.52
+	var lightest := 1.0
+	var darkest := 0.0
+	var fixed := true
+	for frame in 100:
+		await _step()
+		lightest = minf(lightest, shadow.contact_strength)
+		darkest = maxf(darkest, shadow.contact_strength)
+		fixed = fixed and shadow.position.is_equal_approx(origin)
+	_check(lightest < 0.98 and darkest > 0.99 and fixed,
+		"真实行走时接触阴影随步态变化而地面位置不浮动")
+	TouchInput.queue_dash()
+	var maximum_flight := 0.0
+	for frame in 12:
+		await _step()
+		maximum_flight = maxf(maximum_flight, -player._visual_bob)
+	_check(maximum_flight <= Player.BOB_AMPLITUDE and shadow.position.is_equal_approx(origin),
+		"真实冲刺时起伏有界且阴影不跟随精灵前倾")
+	TouchInput.reset()
+	await _step(30)
+	_check(shadow.contact_strength > 0.99, "松开移动后接触阴影恢复")
+	player.queue_free()
+	await get_tree().process_frame
+
 
 func _eight_directions() -> void:
 	var player := _player(Vector2(21888.25, 60301.375))

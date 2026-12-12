@@ -53,6 +53,9 @@ const MOVE_DECEL := 3200.0
 const WALK_REFERENCE_SPEED := 160.0
 ## 步频锁相 bob 幅度（px）：步落地沉、换步浮，与帧动画同源同拍
 const BOB_AMPLITUDE := 1.05
+## 快速移动仍有离地，但不让快步／冲刺的身体起伏随频率一起放大。
+const FAST_FLIGHT_AMPLITUDE := 0.52
+const FAST_FLIGHT_SPEED := WALK_REFERENCE_SPEED * 1.75
 
 @onready var attack_hitbox: Area2D = $AttackHitbox
 @onready var attack_shape: CollisionShape2D = $AttackHitbox/CollisionShape2D
@@ -229,6 +232,8 @@ func _ready() -> void:
 	_snap_visual_to_body()
 	_shadow = ShadowBlob.new()
 	_shadow.z_index = -1
+	_shadow.name = "GroundContactShadow"
+	_shadow.contact_core_enabled = true
 	# 阴影贴真实脚点（与怪物侧同源公式；2026-10-01 修复：60ea6d7 帧重切
 	# 21×19→67×60 后旧 9.0×scale 常量悬在小腿高度，与动画分离）
 	var layout := MonsterBase.shadow_layout(visual.sprite_frames, _visual_base_scale)
@@ -666,6 +671,7 @@ func teleport_to(destination: Vector2) -> void:
 	SpritePlayback.restart(visual, &"idle")
 	if _shadow != null:
 		_shadow.position.y = _feet_y
+		_shadow.contact_strength = 1.0
 		_shadow.visible = not _is_dead
 	reset_physics_interpolation()
 	var camera := get_node_or_null("Camera2D")
@@ -919,9 +925,10 @@ func _update_anim(delta := 0.0) -> void:
 		visual.frame = 0
 		visual.frame_progress = 0.0
 	var walking := want.begins_with("walk")
+	var ground_speed := 0.0
 	if walking:
 		# 只调整移动循环，攻击／受击仍完整消费原有表现窗口。
-		var ground_speed := DASH_SPEED if _dash_timer > 0.0 else velocity.length()
+		ground_speed = DASH_SPEED if _dash_timer > 0.0 else velocity.length()
 		visual.speed_scale = SpritePlayback.locomotion_speed(
 			visual.sprite_frames, want, ground_speed, WALK_REFERENCE_SPEED, 15.0, 0.0, 24.0)
 	elif _attack_anim_linger > 0.0:
@@ -937,11 +944,18 @@ func _update_anim(delta := 0.0) -> void:
 	if walking:
 		var cycle := float(visual.frame + visual.frame_progress) / maxf(
 			float(visual.sprite_frames.get_frame_count(want)), 1.0)
-		bob_target = sin(TAU * cycle * 2.0) * BOB_AMPLITUDE
+		var gait_wave := sin(TAU * cycle * 2.0)
+		var speed_weight := smoothstep(WALK_REFERENCE_SPEED * 0.65, FAST_FLIGHT_SPEED, ground_speed)
+		var lift_amplitude := lerpf(BOB_AMPLITUDE, FAST_FLIGHT_AMPLITUDE, speed_weight)
+		# 正 y 是承重下沉，负 y 才是离地；不要压掉落地的一拍。
+		bob_target = gait_wave * (lift_amplitude if gait_wave < 0.0 else BOB_AMPLITUDE)
 	if delta > 0.0:
 		# 逻辑插值连续、最终绘制吸附整数：既保持步相又避免亚像素毛刺。
 		_visual_bob = lerpf(_visual_bob, bob_target, 1.0 - exp(-16.0 * delta))
 		visual.offset.y = roundf(_visual_bob)
+		if _shadow != null:
+			# 只改变接触核心的浓淡，地面锚点不随精灵上浮或前倾。
+			_shadow.contact_strength = 1.0 - smoothstep(0.0, BOB_AMPLITUDE, -_visual_bob)
 	# 起停过渡反馈（死亡态不给——倒地帧不该被挤压）
 	if delta > 0.0 and walking != _was_walking and not _is_dead:
 		if walking:
@@ -1839,6 +1853,7 @@ func _respawn() -> void:
 	_visual_bob = 0.0
 	visible = true
 	if _shadow != null:
+		_shadow.contact_strength = 1.0
 		_shadow.visible = true
 	# 清战斗残留：致死击退/连击段/攻击窗口/冲刺穿怪/技能冷却与增益不带入重生
 	# （重生即满状态——满血满蓝却背着旧 CD 开局会很别扭）
