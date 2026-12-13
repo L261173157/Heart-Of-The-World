@@ -5,6 +5,8 @@ extends Node2D
 
 var title := "旅舍"
 var is_exit := false
+var prompt_height := -166.0
+var courtyard_gate := false
 var destination := Vector2.ZERO
 var travel: Callable
 var _players: Array[Node2D] = []
@@ -36,7 +38,7 @@ func _ready() -> void:
 	add_child(_entry)
 	_prompt = Label.new()
 	_prompt.name = "DoorPrompt"
-	_prompt.position = Vector2(-100, -64 if is_exit else -166)
+	_prompt.position = Vector2(-100, -64.0 if is_exit else prompt_height)
 	_prompt.size = Vector2(200, 28)
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.add_theme_font_size_override("font_size", 20)
@@ -82,6 +84,13 @@ func _draw() -> void:
 		draw_rect(Rect2(-20, -35, 40, 5), Color("c49b67"))
 		draw_rect(Rect2(-15, -11, 30, 3), Color("4d4843"))
 		draw_rect(Rect2(9, -17, 3, 3), Color("e7c789"))
+	if courtyard_gate:
+		for x: int in [-28, 20]:
+			draw_rect(Rect2(x, -43, 8, 41), Color("574a3b"))
+			draw_rect(Rect2(x + 1, -42, 4, 37), Color("b39d71"))
+			draw_rect(Rect2(x, -32, 8, 6), Color("e7bd6b"))
+		draw_rect(Rect2(-29, -48, 58, 9), Color("62513e"))
+		draw_rect(Rect2(-27, -48, 54, 3), Color("c4a476"))
 	var y := -7.0 if is_exit else -12.0
 	draw_rect(Rect2(-24, y, 48, 9), Color("655c50"))
 	draw_rect(Rect2(-21, y, 42, 6), Color("b3a080"))

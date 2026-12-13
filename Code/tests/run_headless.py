@@ -128,6 +128,7 @@ CASES = {
     "mobile_controls": (["res://tests/mobile_controls_test.tscn", "--quit-after", "10000"], "=== MOBILE CONTROLS PASSED"),
     "combat_feedback": (["res://tests/combat_feedback_test.tscn", "--quit-after", "10000"], "=== COMBAT FEEDBACK PASS"),
     "town_interaction": (["res://tests/town_interaction_test.tscn", "--quit-after", "10000"], "=== TOWN INTERACTION PASS"),
+    "camp_courtyard": (["res://tests/camp_courtyard_test.tscn", "--quit-after", "10000"], "=== CAMP COURTYARD PASS"),
     "quest_clarity": (["res://tests/quest_clarity_test.tscn", "--quit-after", "10000"], "=== QUEST CLARITY PASSED"),
     "quest_lifecycle": ([str(PROJECT / "tests/run_quest_lifecycle_test.py")], "=== QUEST LIFECYCLE PASSED ==="),
     "warrior_motion_assets": (["-s", "tools/generate_warrior_motion.gd", "--", "--check"], "=== WARRIOR MOTION ASSETS PASS ==="),

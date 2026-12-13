@@ -429,6 +429,7 @@ func _setup_camp() -> void:
 	_add_house_door(spawn + Vector2(215, -171), 1)
 	_build_interior(0)
 	_build_interior(1)
+	_build_courtyard(spawn)
 	# 过场遮罩（Transition 借鉴：ColorRect 淡入淡出；CanvasLayer 顶层盖 HUD 之下）
 	_transition_layer = CanvasLayer.new()
 	_transition_layer.layer = 90
@@ -439,6 +440,33 @@ func _setup_camp() -> void:
 	_transition_layer.add_child(veil)
 	add_child(_transition_layer)
 	_veil = veil
+
+
+## 与房门共用交互、传送、HUD、世界上下文及冷读档；无需更改存档版本。
+func _build_courtyard(spawn: Vector2) -> void:
+	var center := ObstacleField.interior_pocket(ObstacleField.COURTYARD_INDEX)
+	var courtyard := preload("res://scripts/main/camp_courtyard.gd").new()
+	courtyard.name = "CampCourtyard"
+	courtyard.position = center
+	add_child(courtyard)
+
+	var entrance := TOWN_DOOR.new()
+	entrance.name = "CourtyardDoor"
+	entrance.title = "庭院"
+	entrance.prompt_height = -79.0
+	entrance.courtyard_gate = true
+	entrance.position = spawn + ObstacleField.COURTYARD_ENTRANCE
+	entrance.destination = center + ObstacleField.COURTYARD_ARRIVAL
+	entrance.travel = _fade_teleport
+	add_child(entrance)
+
+	var exit := TOWN_DOOR.new()
+	exit.name = "ExitDoor"
+	exit.is_exit = true
+	exit.position = ObstacleField.COURTYARD_EXIT
+	exit.destination = entrance.global_position + Vector2(0, 90)
+	exit.travel = _fade_teleport
+	courtyard.add_child(exit)
 
 
 ## 旧世界也从既有营地进入首章，不重置种子、生态或检查点。
@@ -1349,7 +1377,8 @@ func _commit_region(region_id: String) -> void:
 		SfxManager.play_music("camp")
 		if _room_context != room_index:
 			_room_context = room_index
-			EventBus.player_entered_region.emit(_current_region_id, "旅舍" if room_index == 0 else "补给屋")
+			var name_in_camp: String = ["旅舍", "补给屋", "庭院"][room_index]
+			EventBus.player_entered_region.emit(_current_region_id, name_in_camp)
 		return
 	_room_context = -1
 	var region: SimRegion = _sim.get_region(region_id)

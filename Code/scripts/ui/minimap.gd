@@ -137,7 +137,8 @@ func _refresh_navigation() -> void:
 		_interior_index = ObstacleField.interior_index_at(_player_pos)
 		if _interior_index >= 0:
 			_terrain.clear()
-			var exit_pos := ObstacleField.interior_pocket(_interior_index) + Vector2(0, 113)
+			var offset := ObstacleField.COURTYARD_EXIT if _interior_index == ObstacleField.COURTYARD_INDEX else Vector2(0, 113)
+			var exit_pos := ObstacleField.interior_pocket(_interior_index) + offset
 			_target = {"id": "room_exit:%d" % _interior_index, "kind": "exit", "category": "室内出口",
 				"name": "返回营地", "pos": exit_pos, "distance_px": _player_pos.distance_to(exit_pos)}
 			_update_labels()
@@ -403,7 +404,7 @@ func _radar_rect() -> Rect2:
 
 func _radar_scale() -> float:
 	if _interior_index >= 0:
-		return _radar_rect().size.y / 480.0
+		return _radar_rect().size.y / (840.0 if _interior_index == ObstacleField.COURTYARD_INDEX else 480.0)
 	return _radar_rect().size.y / (RADAR_RADIUS * 2.0)
 
 
@@ -440,7 +441,8 @@ func _draw() -> void:
 		return
 	if _interior_index >= 0:
 		var room_center := ObstacleField.interior_pocket(_interior_index)
-		var room_rect := Rect2(_radar_point(room_center - Vector2(160, 128)), Vector2(320, 256) * _radar_scale())
+		var extent := ObstacleField.COURTYARD_SIZE if _interior_index == ObstacleField.COURTYARD_INDEX else Vector2(320, 256)
+		var room_rect := Rect2(_radar_point(room_center - extent * 0.5), extent * _radar_scale())
 		draw_rect(room_rect.intersection(rect), Color("4e4436"))
 		draw_rect(room_rect.intersection(rect), Color("b9a27d"), false, 1.0)
 	else:
