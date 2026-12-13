@@ -20,9 +20,15 @@ const PATCH_CLEAR := 600.0
 ## 出生点净空半径（新手安全区的视觉保底）
 const SPAWN_CLEAR := 1200.0
 ## 室内口袋（美术 v5 借鉴③：房屋可进——世界内嵌传送不切场景）：
-## 出生点正南深处的两间小屋（相对 spawn 偏移），抑制障碍与液体，
+## 出生点正南深处的小屋与庭院（相对 spawn 偏移），抑制障碍与液体，
 ## 房间墙/地板/家具由 game_world 表现层搭建
-const INTERIOR_POCKETS := [Vector2(6000.0, 520000.0), Vector2(11000.0, 520000.0)]
+const INTERIOR_POCKETS := [Vector2(6000.0, 520000.0), Vector2(11000.0, 520000.0),
+	Vector2(16000.0, 520000.0)]
+const COURTYARD_INDEX := 2
+const COURTYARD_SIZE := Vector2(672, 472)
+const COURTYARD_ENTRANCE := Vector2(-125, -148)
+const COURTYARD_EXIT := Vector2(0, 197)
+const COURTYARD_ARRIVAL := Vector2(-24, 132)
 const INTERIOR_CLEAR := 700.0
 
 
@@ -38,7 +44,8 @@ static func interior_index_at(pos: Vector2) -> int:
 	var spawn := BiomeMap.spawn_pos()
 	for i in INTERIOR_POCKETS.size():
 		var center: Vector2 = spawn + INTERIOR_POCKETS[i]
-		if Rect2(center - Vector2(176, 144), Vector2(352, 288)).has_point(pos):
+		var size := COURTYARD_SIZE if i == COURTYARD_INDEX else Vector2(352, 288)
+		if Rect2(center - size * 0.5, size).has_point(pos):
 			return i
 	return -1
 
