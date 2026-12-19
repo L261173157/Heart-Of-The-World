@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://tests/hd2d_live_rig_test.gd" id="1"]
+
+[node name="RigContract" type="Node"]
+script = ExtResource("1")

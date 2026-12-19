@@ -3,6 +3,11 @@
 extends Node2D
 
 var active := false
+var render_blade := true:
+	set(value):
+		if render_blade != value:
+			render_blade = value
+			queue_redraw()
 var aim := Vector2.RIGHT
 var blade_angle := 0.0
 var blade_reach := 66.0
@@ -66,7 +71,7 @@ func _draw() -> void:
 		_ribbon(shade, 1.0, 0.70)
 		_ribbon(steel, 0.76, 0.94)
 		_ribbon(Color("ffffff"), 0.38, 0.94)
-	if blade_reach <= maxf(10.0, grip.length() + 8.0):
+	if not render_blade or blade_reach <= maxf(10.0, grip.length() + 8.0):
 		return
 	# 刀尖朝向世界扫掠前沿，握柄锚在当前原画手部。刀本身比弧光短，
 	# 避免将源画的66px光效边界错误当作恒长金属剑。

@@ -69,6 +69,7 @@ var _ambient_accum := 0.0
 ## 块贴图装饰层：一个节点 _draw 全部道具（保持"每块个位数节点"的性能模型）。
 ## 每件 = 精灵 + 落点 + 缩放 + 水平翻转 + 着色（枯树走 EP 精灵，56 高树档）
 class DecoLayer extends Node2D:
+	const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
 	var items: Array = []
 
 	func _draw() -> void:
@@ -77,12 +78,17 @@ class DecoLayer extends Node2D:
 			if sp == null:
 				continue
 			var s: float = item["s"]
+			var h := float(item.get("h", 32.0))
+			var w := h * float(sp.get_width()) / float(sp.get_height())
+			draw_set_transform(Vector2.ZERO)
+			# 仍由单个块节点绘制，不为草丛创建动态灯或新增对象。
+			if h * s >= 34.0:
+				DEPTH_ART.shade_cast(self, item["pos"], minf(w * s * 0.5, 34.0),
+					minf(h * s * 0.50, 48.0), 0.72)
 			draw_set_transform(item["pos"], 0.0,
 				Vector2(-s if item["flip"] else s, s))
 			# 精灵：底边贴落点，高 32px 基准档（保持占地/落影一致）；
 			# 高件（枯树等）经 item["h"] 指定目标高
-			var h := float(item.get("h", 32.0))
-			var w := h * float(sp.get_width()) / float(sp.get_height())
 			draw_texture_rect(sp, Rect2(-w / 2.0, -h, w, h), false, item["mod"])
 
 

@@ -3,6 +3,8 @@
 class_name OutpostWorld
 extends Node2D
 
+const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
+
 var state: Dictionary = {}
 var objects_by_id: Dictionary = {}
 var _ground: OutpostGround
@@ -16,6 +18,8 @@ func _ready() -> void:
 	_ground = ground
 	ground.position = OutpostLayout.center()
 	ground.z_index = -1
+	ground.material = DEPTH_ART.ground_material()
+	ground.add_to_group("hd2d_outpost_ground")
 	add_child(ground)
 	for building: Dictionary in OutpostLayout.structures():
 		var base := Node2D.new()
@@ -25,7 +29,9 @@ func _ready() -> void:
 		sprite.texture = load("res://assets/ts/structures_baked/%s.png" % building["asset"])
 		sprite.offset = Vector2(0, -sprite.texture.get_height() / 2.0)
 		base.add_child(sprite)
+		DEPTH_ART.attach_prop(sprite, sprite.texture.get_width() * 0.55, minf(sprite.texture.get_height() * 0.55, 104.0))
 		add_child(base)
+		DEPTH_ART.lantern(base, Vector2.ZERO)
 	# 门旗和存货都依附已有实心格；只补人类据点的可读性，不增加暗墙或路程。
 	for offset: Vector2 in [Vector2(-64,512), Vector2(64,512), Vector2(-608,-256), Vector2(-608,-64)]:
 		var flag := StationDressing.new()

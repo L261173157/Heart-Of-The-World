@@ -10,6 +10,7 @@ var active := false
 var _sprite: AnimatedSprite2D
 var _material: ShaderMaterial
 var _previous_material: Material
+var _previous_inheritance := false
 var _started_usec := -1000000
 var _progress := 1.0
 var _heavy := false
@@ -37,6 +38,8 @@ func trigger(contact: Vector2, direction: Vector2, heavy: bool, effective: bool)
 		return
 	if not active:
 		_previous_material = _sprite.material
+		_previous_inheritance = _sprite.use_parent_material
+	_sprite.use_parent_material = false
 	_sprite.material = _material
 	_material.set_shader_parameter("flash", 0.88)
 	position = contact.round()
@@ -67,6 +70,7 @@ func _process(_delta: float) -> void:
 func clear() -> void:
 	if is_instance_valid(_sprite) and _sprite.material == _material:
 		_sprite.material = _previous_material
+		_sprite.use_parent_material = _previous_inheritance
 	active = false
 	visible = false
 	set_process(false)

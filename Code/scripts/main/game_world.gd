@@ -133,6 +133,8 @@ var _npc_interact_fn: Callable
 var _npc_status_fn: Callable
 
 
+const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
+
 func _enter_tree() -> void:
 	# 父节点先入树、子节点先 ready：必须在 Player 恢复坐标并 nudge_free 之前
 	# 配好种子和摧毁覆盖层，否则会按上一世界的墙把合法存档位置挤走。
@@ -214,6 +216,14 @@ func _ready() -> void:
 	_spawn_region_labels()
 	_setup_landmarks()
 	_setup_camp()
+	preload("res://scripts/main/camp_waymark.gd").install(self, WorldConfig.spawn_pos())
+	var overlook := preload("res://scripts/main/wild_den_overlook.gd").new()
+	if overlook.setup(_sim):
+		overlook.name = "WildDenOverlook"
+		add_child(overlook)
+	else:
+		overlook.free()
+	_setup_fortress_relief()
 	_restore_discovered_checkpoints()
 	# 首个区域即时提交（点查询，不等总览任务/Area 建立）：读档静默接回区域曲
 	# 与新开图播报的旧时序保持——Area 建立后同区域的 enter 事件被
@@ -453,6 +463,7 @@ func _build_courtyard(spawn: Vector2) -> void:
 	var entrance := TOWN_DOOR.new()
 	entrance.name = "CourtyardDoor"
 	entrance.title = "庭院"
+	entrance.destination_action = "进入庭院"
 	entrance.prompt_height = -79.0
 	entrance.courtyard_gate = true
 	entrance.position = spawn + ObstacleField.COURTYARD_ENTRANCE
@@ -463,6 +474,8 @@ func _build_courtyard(spawn: Vector2) -> void:
 	var exit := TOWN_DOOR.new()
 	exit.name = "ExitDoor"
 	exit.is_exit = true
+	exit.destination_action = "返回营地"
+	exit.destination_title = "营地"
 	exit.position = ObstacleField.COURTYARD_EXIT
 	exit.destination = entrance.global_position + Vector2(0, 90)
 	exit.travel = _fade_teleport
@@ -616,6 +629,7 @@ func _build_interior(idx: int) -> void:
 	floor_sp.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
 	floor_sp.z_index = -2
 	room.add_child(floor_sp)
+	floor_sp.material = DEPTH_ART.ground_material()
 	# 墙环：StaticBody 四边 + 暗色九宫格视觉条
 	var body := StaticBody2D.new()
 	body.collision_layer = 1
@@ -649,6 +663,8 @@ func _build_interior(idx: int) -> void:
 	bed.texture = load("res://assets/ts/structures_baked/bed.png")
 	bed.position = Vector2(-t.x + 76, -t.y + 64)
 	room.add_child(bed)
+	DEPTH_ART.attach_prop(bed, 42.0, 17.0, Vector2(0, 18))
+	DEPTH_ART.lantern(room, Vector2(-t.x + 13, -t.y + 11))
 	# 出口与南墙视觉共位，站在门前按交互回到屋外，不让身体穿出房间。
 	var door := TOWN_DOOR.new()
 	door.name = "ExitDoor"
@@ -674,12 +690,14 @@ func _build_interior(idx: int) -> void:
 ## 营地/建筑烘焙件消费（v6 TS）：底边中心锚点 + 矩形碰撞体
 func _add_structure(stamp: String, pos: Vector2, body_size: Vector2, thin := false) -> void:
 	var node := Node2D.new()
+	node.add_to_group("hd2d_camp_building")
 	node.position = pos
 	var sp := Sprite2D.new()
 	sp.texture = load("res://assets/ts/structures_baked/%s.png" % stamp)
 	# 锚点落底边中心（y-sort 按脚点排序，建筑可被走到"后面"）
 	sp.offset = Vector2(0, -sp.texture.get_height() / 2.0)
 	node.add_child(sp)
+	DEPTH_ART.attach_prop(sp, body_size.x, minf(sp.texture.get_height() * 0.50, 105.0))
 	if not thin:
 		var body := StaticBody2D.new()
 		var shape := CollisionShape2D.new()
@@ -756,6 +774,28 @@ func _update_dungeons() -> void:
 			_chests.erase(patch_id)
 		if _chests.has(patch_id):
 			_refresh_chest_state(_chests[patch_id], patch_id, boss_name)
+
+
+## 只在既有城塞内院落地压印；门、城墙格和 Boss 出生点不变。
+func _setup_fortress_relief() -> void:
+	for site: Dictionary in _dungeon_list():
+		var courtyard := Node2D.new()
+		courtyard.name = "HD2DFortressGround"
+		courtyard.position = (Vector2(site["center"]) / float(ObstacleField.CELL)).floor() * ObstacleField.CELL \
+			+ Vector2.ONE * (ObstacleField.CELL * 0.5)
+		courtyard.z_index = -1
+		courtyard.add_to_group("hd2d_fortress_ground")
+		courtyard.material = DEPTH_ART.ground_material()
+		add_child(courtyard)
+		var tone := Color("5c4c56") if site["terrain"] == "lava" else Color("607280")
+		courtyard.draw.connect(func() -> void:
+			courtyard.draw_rect(Rect2(-132, -76, 264, 154), Color(tone, 0.58))
+			for y: int in range(-72, 78, 16):
+				for x: int in range(-128 + posmod(y, 32) / 2, 120, 24):
+					var stone := tone.lightened(float(posmod(x - y, 7)) * 0.028)
+					courtyard.draw_rect(Rect2(x, y, 21, 13), Color(stone, 0.69))
+					courtyard.draw_rect(Rect2(x + 1, y, 19, 1), Color(stone.lightened(0.3), 0.68))
+			courtyard.draw_arc(Vector2.ZERO, 61, 0.0, TAU, 32, Color(tone.lightened(0.28), 0.55), 3.0))
 
 
 func _refresh_chest_state(chest: DungeonChest, patch_id: String, boss_name: String) -> void:

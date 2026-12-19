@@ -26,5 +26,6 @@ func _draw() -> void:
 	if not contact_core_enabled:
 		draw_circle(Vector2.ZERO, 6.5, Color(0.0, 0.0, 0.0, 0.30))
 		return
-	draw_circle(Vector2.ZERO, 6.5, Color(0.0, 0.0, 0.0, 0.18))
+	draw_circle(Vector2(2.4, 0.6), 7.1, Color(0.09, 0.13, 0.24, 0.19))
+	draw_circle(Vector2.ZERO, 6.5, Color(0.05, 0.07, 0.12, 0.21))
 	draw_circle(Vector2.ZERO, 4.4, Color(0.0, 0.0, 0.0, 0.29 * contact_strength))

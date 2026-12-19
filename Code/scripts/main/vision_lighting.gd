@@ -12,7 +12,7 @@ extends Node2D
 ## 夜色（乘性偏蓝）：月光蓝基调。旧值 (0.44,0.48,0.66) 按"≈0.45 黑"标定，
 ## 但那是全屏均匀压暗的口径——提灯收到视口内后，夜色主要由光池外的屏幕
 ## 边缘承担，需要更深才读得出"夜"（2026-09-13 调参实证）
-const NIGHT_TINT := Color(0.33, 0.37, 0.56)
+const NIGHT_TINT := Color(0.35, 0.41, 0.62)
 ## 群系环境底色（乘性微调；平原/丘陵中性不调）
 const BIOME_TINT := {
 	"lava": Color(1.06, 0.9, 0.82),
@@ -39,7 +39,7 @@ func _ready() -> void:
 	_light.texture = _make_lantern_texture()
 	_light.texture_scale = LANTERN_SCALE
 	_light.blend_mode = Light2D.BLEND_MODE_ADD
-	_light.color = Color(1.0, 0.9, 0.72)  # 暖光（Light2D 的颜色属性是 color，light_color 是 3D 灯的）
+	_light.color = Color(1.0, 0.87, 0.65)  # 暖光（Light2D 的颜色属性是 color，light_color 是 3D 灯的）
 	_light.shadow_enabled = true  # 障碍瓦片遮挡层投射树影/岩影（性能闸不过则降级）
 	_light.shadow_filter = Light2D.SHADOW_FILTER_NONE  # 像素风硬边影最便宜
 	_light.energy = 0.0

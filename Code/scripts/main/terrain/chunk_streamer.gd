@@ -8,6 +8,8 @@ extends Node2D
 
 ## 块边长（世界像素，32×32 瓦）
 const CHUNK := 512
+const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
+
 ## 玩家所在块周围保持的块半径（5×5 窗口，覆盖视野+冲刺余量）
 const KEEP_RADIUS := 2
 ## 出窗缓冲：超过 KEEP_RADIUS+1 才回收（防贴边反复建/删）
@@ -52,6 +54,23 @@ func warmup() -> void:
 	if center == Vector2i(1 << 30, 1 << 30):
 		return
 	_spawn_sync(_origin_in_world(center))
+
+
+## 只读检查矩形覆盖的室外地块是否真正上屏。
+func has_loaded_world_rect(rect: Rect2) -> bool:
+	if not rect.has_area():
+		return false
+	var bounds := Rect2(Vector2.ZERO, WorldConfig.WORLD_SIZE)
+	var clipped := rect.intersection(bounds)
+	if not clipped.has_area():
+		return false
+	var lo := Vector2i((clipped.position / CHUNK).floor())
+	var hi := Vector2i((clipped.end / CHUNK).ceil())
+	for y in range(lo.y, hi.y):
+		for x in range(lo.x, hi.x):
+			if not _chunks.has(_key(Vector2i(x, y) * CHUNK)):
+				return false
+	return true
 
 
 func _exit_tree() -> void:
@@ -172,6 +191,8 @@ func _apply_results() -> void:
 func _add_sprite(origin: Vector2i, img: Image) -> void:
 	var sprite := Sprite2D.new()
 	sprite.centered = false
+	sprite.material = DEPTH_ART.ground_material()
+	sprite.add_to_group("hd2d_streamed_ground")
 	sprite.position = Vector2(origin)
 	sprite.texture = ImageTexture.create_from_image(img)
 	add_child(sprite)

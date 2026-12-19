@@ -2,6 +2,8 @@
 class_name CampaignWorld
 extends Node2D
 
+const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
+
 var state: Dictionary = {}
 var objects_by_id: Dictionary = {}
 var sites_by_terrain: Dictionary = {}
@@ -20,6 +22,8 @@ func _ready() -> void:
 		ground.position = site.center
 		ground.terrain = terrain
 		ground.z_index = -1
+		ground.material = DEPTH_ART.ground_material()
+		ground.add_to_group("hd2d_campaign_ground")
 		add_child(ground)
 		sites_by_terrain[terrain] = ground
 	for item: Dictionary in CampaignLayout.objects():

@@ -58,11 +58,11 @@ const RULES := {
 ## 三槽 = 地被、裸地/浅滩、真实液体；低对比纹理为角色、投射物与地物让出层次。
 const SURFACE_PALETTES := {
 	"plains": [["6f914e", "91ad61"], ["988961", "bba578"], ["477b91", "5b9bae"]],
-	"forest": [["426d4c", "5c8555"], ["757650", "8e8a60"], ["467383", "60909c"]],
-	"snow": [["cbdcde", "e4eded"], ["a3bbc4", "bed1d5"], ["48829e", "6aa5ba"]],
+	"forest": [["315c47", "70a15d"], ["655d49", "9e8e62"], ["335e76", "65949e"]],
+	"snow": [["a9c7d3", "edf2de"], ["7398b2", "c1d4db"], ["39688f", "77b6ca"]],
 	"swamp": [["4e6c56", "6f805f"], ["456563", "5e8075"], ["456563", "5e8075"]],
 	"hill": [["a08c6e", "b6a27f"], ["7c8855", "97a167"], ["447f98", "64a0b2"]],
-	"lava": [["4e4852", "68606a"], ["716069", "89746f"], ["c94c35", "f49b47"]],
+	"lava": [["393241", "625162"], ["665361", "8f6d68"], ["be392b", "ff9845"]],
 }
 const TEXTURE_SIZE := 32
 const EDGE_N := 1
@@ -241,8 +241,14 @@ static func _build_edges(terrain: String, surface: Image, water: bool) -> Image:
 						if distance < 0:
 							color = surface.get_pixel(sx, sy)
 						elif distance <= 1:
-							# 陆缘厚度与像素纹理都来自真实地被，区别于旧黑色矩形条。
-							color = surface.get_pixel(sx, sy).darkened(0.15)
+							# 北侧岸投冷影，南侧岸接高光；变化只发生在原液体格内。
+							var bank := surface.get_pixel(sx, sy)
+							if edges & EDGE_N and y < 5:
+								color = bank.darkened(0.33).lerp(Color("344c69"), 0.28)
+							elif edges & EDGE_S and y > 10:
+								color = bank.lerp(Color("f7d59a"), 0.27)
+							else:
+								color = bank.darkened(0.21)
 						elif distance <= 4:
 							# 浅岸是可见液体内部的一小段，不移动权威水位/碰撞线。
 							if terrain == "lava":

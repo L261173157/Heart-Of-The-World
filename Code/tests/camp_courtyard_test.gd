@@ -1,5 +1,7 @@
-## 正式主场景：按键进院，触屏桥面走路、实体测试、存档冷读、触屏出院。
+## 正式主场景：摇杆靠近、HUD 触屏进出、过桥、实体碰撞及冷读档。
 extends Node
+
+const STICK_AT := Vector2(160, 560)
 
 const MAIN := preload("res://scenes/main/main.tscn")
 var _world: Node2D
@@ -20,7 +22,12 @@ func _step(frames: int) -> void:
 		await get_tree().process_frame
 
 func _fade() -> void:
-	await get_tree().create_timer(0.66).timeout
+	# 等正式过渡完成，避免重载分块时硬编码的等待时间小于实际过渡。
+	for i: int in 180:
+		if not _world._teleporting:
+			break
+		await _step(1)
+	_check(not _world._teleporting, "门的淡入淡出结束")
 	await _step(3)
 
 func _mount() -> void:
@@ -45,37 +52,56 @@ func _run() -> void:
 	GameState.world_seed = BiomeMap.DEFAULT_SEED
 	GameState.SAVE_PATH = "user://camp_courtyard_%d.json" % OS.get_process_id()
 	await _mount()
+	# 不让院外的正常 1 秒自动发单与进门动画争抢，隔离庭院的赏金断言。
+	for child in _world.get_children():
+		if child is BountyManager:
+			child._roll_delay = 60.0
 	var entrance: TownDoor = _world.get_node("CourtyardDoor")
 	var center := ObstacleField.interior_pocket(ObstacleField.COURTYARD_INDEX)
 	_check(ObstacleField.interior_index_at(center + Vector2(0, 245)) == -1, "院外没有庭院语义")
-	_player.teleport_to(entrance.global_position + Vector2(0, 35))
-	await _step(6)
-	_check(entrance.can_interact() and not _world._teleporting, "入口可交互，站门前不自动进入")
+	await _approach(entrance, Vector2(0, 104), Vector2.UP)
+	_assert_button(entrance, "进入庭院", "庭院")
+	_check(entrance._prompt_copy(true, true) == "轻点「进入庭院」" and
+		entrance._prompt_copy(true, false).ends_with("交互 E"), "触屏提示不用键盘键位")
+	await _tap_door(entrance, true)
+	_check(entrance.can_interact() and not _world._teleporting, "取消触摸不会进门")
+	# 院外步行允许正常探索；先结算门前脚下的迷雾，再检查进院不改户外状态。
+	_world._reveal_fog()
 	var hp := _player.current_hp
 	var discovered := GameState.discovered_landmarks.duplicate()
 	var bounty := GameState.bounty.duplicate(true)
 	var fog := GameState.explored.duplicate()
 	var before_fog := GameState.fog_version
-	var event := InputEventAction.new()
-	event.action = "interact"
-	event.pressed = true
-	Input.parse_input_event(event)
-	await _step(3)
-	event = InputEventAction.new()
-	event.action = "interact"
-	event.pressed = false
-	Input.parse_input_event(event)
+	_touch(0, STICK_AT, true) # 左拇指仍压着摇杆，右手开门。
+	await _step(1)
+	var stick: Control = _world.get_node("HUD/Root/Joystick")
+	_check(stick.get("_touch_index") == 0, "开门前左手仍持有摇杆触点")
+	await _tap_door(entrance)
+	_check(_world._teleporting and not _context_button().is_visible_in_tree()
+		and stick.get("_touch_index") == -1, "淡入时隐藏旧按钮并释放左手触点")
+	_touch(0, STICK_AT, false)
 	await _fade()
-	_check(_player.global_position.distance_to(center + ObstacleField.COURTYARD_ARRIVAL) < 1.0, "键盘进入并停在桥南")
+	_check(_player.global_position.distance_to(center + ObstacleField.COURTYARD_ARRIVAL) < 1.0, "点击 HUD 进入并停在桥南")
+	_check(str(_world.get_node("HUD").get("_context_payload").get("target_id", "")) != "npc:%d" % entrance.get_instance_id()
+		and not TouchInput.joystick_active, "到达后不保留入口按钮或旧摇杆")
 	_check(is_equal_approx(_player.current_hp, hp), "传送不重置生命")
-	_check(GameState.discovered_landmarks == discovered and GameState.bounty == bounty
-		and GameState.explored == fog and GameState.fog_version == before_fog, "庭院不写户外探索/发现/赏金")
+	_check(GameState.discovered_landmarks == discovered, "庭院不写户外地标")
+	_check(GameState.bounty == bounty, "庭院不改赏金")
+	_check(GameState.explored == fog and GameState.fog_version == before_fog, "庭院不揭露户外迷雾 (当前 %d，原 %d)" % [GameState.fog_version, before_fog])
 	await _assert_context()
+	var visual_root := _world.get_node("CampCourtyard")
+	var lamp: Sprite2D = visual_root.get_node_or_null("HD2DStoneLantern")
+	_check(lamp != null and lamp.texture.get_size() == Vector2(80, 80)
+		and lamp.get_child(0).z_index == -1, "烘焙灯体与独立地影已进入正式场景")
+	_check(visual_root.get_node("GroundArt").material is ShaderMaterial
+		and _player.material is ShaderMaterial and _player.visual.use_parent_material
+		and _player.visual.material == null, "地表和角色各用自己的光材质")
+	_check(_world.get_node("HUD").get_node("Root").material == null, "不对战斗 HUD 套地表材质")
+	_check(visual_root.get_node("CourtyardSolids").get_child_count() == 9, "视觉高度不创建额外碰撞体")
 
-	TouchInput.joystick_active = true
-	TouchInput.move_vector = Vector2.UP * 0.9
+	_start_stick(Vector2.UP)
 	await _step(53)
-	TouchInput.reset()
+	_touch(0, STICK_AT + Vector2.UP * 50.0, false)
 	await _step(8)
 	_check(_player.global_position.y < center.y + 25, "真实玩家通过桥到北岸")
 	await _assert_obstacle(center + Vector2(-125, 146), Vector2.UP, 110.0, "水面挡玩家")
@@ -127,13 +153,68 @@ func _assert_context() -> void:
 
 func _leave_using_touch() -> void:
 	var door: TownDoor = _world.get_node("CampCourtyard/ExitDoor")
-	_player.teleport_to(door.global_position + Vector2(0, -28))
-	await _step(5)
-	TouchInput.queue_interact()
+	await _approach(door, Vector2(0, -75), Vector2.DOWN)
+	_assert_button(door, "返回营地", "营地")
+	await _tap_door(door)
 	await _fade()
 	var entrance: TownDoor = _world.get_node("CourtyardDoor")
 	_check(_world._room_context == -1 and _player.global_position.distance_to(entrance.global_position + Vector2(0, 90)) < 1.0,
 		"触屏返回营地入口外")
+
+func _context_button() -> Button:
+	return _world.get_node("HUD/Root/ContextBtn")
+
+func _touch(index: int, point: Vector2, down: bool, canceled := false) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = index
+	event.position = get_viewport().get_screen_transform() * point
+	event.pressed = down
+	event.canceled = canceled
+	Input.parse_input_event(event)
+
+func _start_stick(direction: Vector2) -> void:
+	_touch(0, STICK_AT, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = get_viewport().get_screen_transform() * (STICK_AT + direction * 50.0)
+	Input.parse_input_event(drag)
+
+func _approach(door: TownDoor, start_offset: Vector2, direction: Vector2) -> void:
+	_player.teleport_to(door.global_position + start_offset)
+	await _step(6)
+	_check(not door.can_interact() and not _context_button().is_visible_in_tree(), "远离%s不显示交互按钮" % door.interaction_title())
+	_start_stick(direction)
+	for i: int in 45:
+		await _step(1)
+		if door.can_interact():
+			break
+	_touch(0, STICK_AT + direction * 50.0, false)
+	await _step(5)
+	_check(door.can_interact() and not _world._teleporting, "摇杆靠近%s只显示提示，不会自动传送" % door.interaction_title())
+
+func _assert_button(door: TownDoor, action: String, target: String) -> void:
+	var button := _context_button()
+	var caption: Label = button.get_node("Caption")
+	var title: Label = button.get_node("ContextTarget")
+	var hud := _world.get_node("HUD")
+	var payload: Dictionary = hud.get("_context_payload")
+	_check(button.is_visible_in_tree() and get_viewport().get_visible_rect().encloses(button.get_global_rect())
+		and caption.text == action and title.text == target
+		and payload.get("target_id") == "npc:%d" % door.get_instance_id(), "可见触屏动作与门的目的地一致：" + action)
+	var attack: Control = hud.get_node("%AttackBtn")
+	var dash: Control = hud.get_node("%DashBtn")
+	_check(not button.get_global_rect().intersects(attack.get_global_rect())
+		and not button.get_global_rect().intersects(dash.get_global_rect()), "门按钮不占用攻击或冲刺触区")
+
+func _tap_door(door: TownDoor, canceled := false) -> void:
+	var button := _context_button()
+	var point := button.get_global_rect().get_center()
+	_touch(1, point, true)
+	await _step(2)
+	_check(button.get("_touch_index") == 1 and door.can_interact() and not _world._teleporting,
+		"按下门按钮锁定对象，松手才执行")
+	_touch(1, point, false, canceled)
+	await _step(3)
 
 func _cleanup() -> void:
 	TouchInput.reset()

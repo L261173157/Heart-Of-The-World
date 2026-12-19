@@ -45,8 +45,8 @@ func _draw() -> void:
 	draw_texture_rect_region(CLOUD, Rect2(368, 28, 106, 57), Rect2(234, 115, 106, 57), Color(0.65, 0.76, 0.78, 0.14))
 	# 远处城堡与两层树木，真实素材按景深退色。
 	draw_texture_rect(CASTLE, Rect2(340, 74, 176, 141), false, Color(0.50, 0.64, 0.64, 0.7))
-	draw_texture_rect_region(TREE, Rect2(84, 90, 134, 179), Rect2(0, 0, 192, 256), Color("567d77"))
-	draw_texture_rect_region(TREE, Rect2(404, 111, 115, 154), Rect2(0, 0, 192, 256), Color("466966"))
+	draw_texture_rect_region(TREE, Rect2(84, 90, 134, 179), Rect2(0, 0, 192, 256), Color("789a98"))
+	draw_texture_rect_region(TREE, Rect2(404, 111, 115, 154), Rect2(0, 0, 192, 256), Color("375b58"))
 	# 舞台前缘使用硬像素轮廓，避免平铺地表缩成高频噪点。
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(56, 244), Vector2(108, 226), Vector2(186, 220), Vector2(186, 216),
@@ -55,11 +55,11 @@ func _draw() -> void:
 		Vector2(94, 282), Vector2(56, 268)]), Color("172b30"))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(88, 246), Vector2(150, 230), Vector2(220, 226), Vector2(362, 225),
-		Vector2(457, 233), Vector2(522, 249), Vector2(466, 264), Vector2(174, 269)]), Color("314744"))
+		Vector2(457, 233), Vector2(522, 249), Vector2(466, 264), Vector2(174, 269)]), Color("4b6156"))
 	draw_colored_polygon(PackedVector2Array([
 		Vector2(335, 228), Vector2(352, 228), Vector2(329, 240), Vector2(310, 240),
 		Vector2(304, 251), Vector2(325, 268), Vector2(276, 268), Vector2(273, 252),
-		Vector2(292, 238)]), Color("6c6b50"))
+		Vector2(292, 238)]), Color("a19067"))
 	# 主角沿用游戏中的蓝骑士：八帧待机原画，成倍放大而非拉宽。
 	draw_texture_rect_region(KNIGHT, Rect2(62, -78, 480, 480), Rect2(_frame * 192, 0, 192, 192))
 	# 少量前景草簇与暖色萤火，保留安静而有生命的气氛。

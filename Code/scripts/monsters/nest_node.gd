@@ -36,28 +36,48 @@ func setup(p_region_id: String, p_species_name: String, tint: Color, at_position
 	nest_key = "%s|%s" % [p_region_id, p_species_name]
 	_tint = tint
 	global_position = at_position
-	var terrain := ""
-	var region: SimRegion = WorldSim.sim.get_region(region_id) if WorldSim.sim != null else null
-	if region != null:
-		terrain = region.terrain
-	var frames_path: String = NEST_FRAMES.get(terrain,
-		NEST_FRAMES["plains"])
-	_visual = AnimatedSprite2D.new()
-	_visual.sprite_frames = load(frames_path) as SpriteFrames
-	_visual.scale = Vector2.ONE  # 原生直出（hut 128×113 / fish 75×83 / cave 80×77）
-	if _visual.sprite_frames != null and _visual.sprite_frames.has_animation("play"):
-		var h := _visual.sprite_frames.get_frame_texture("play", 0).get_height()
-		_visual.position = Vector2(0, -h / 2.0)  # 底边贴巢位锚点
-	add_child(_visual)
-	# 世界先入树再 setup；不能依赖早已执行的 _ready 启动后来创建的精灵。
-	if _visual.sprite_frames != null and _visual.sprite_frames.has_animation(&"play"):
-		_visual.play(&"play")
+	if species_name == "山猪":
+		queue_redraw()
+	else:
+		var terrain := ""
+		var region: SimRegion = WorldSim.sim.get_region(region_id) if WorldSim.sim != null else null
+		if region != null:
+			terrain = region.terrain
+		var frames_path: String = NEST_FRAMES.get(terrain,
+			NEST_FRAMES["plains"])
+		_visual = AnimatedSprite2D.new()
+		_visual.sprite_frames = load(frames_path) as SpriteFrames
+		_visual.scale = Vector2.ONE  # 原生直出（hut 128×113 / fish 75×83 / cave 80×77）
+		if _visual.sprite_frames != null and _visual.sprite_frames.has_animation("play"):
+			var h := _visual.sprite_frames.get_frame_texture("play", 0).get_height()
+			_visual.position = Vector2(0, -h / 2.0)  # 底边贴巢位锚点
+		add_child(_visual)
+		# 世界先入树再 setup；不能依赖早已执行的 _ready 启动后来创建的精灵。
+		if _visual.sprite_frames != null and _visual.sprite_frames.has_animation(&"play"):
+			_visual.play(&"play")
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
 	circle.radius = 26.0
 	shape.shape = circle
 	add_child(shape)
 	z_index = -1
+
+
+func _draw() -> void:
+	if species_name != "山猪":
+		return
+	# 低矮土丘和暗洞口，与其他物种的动画小屋区分；同一受击锚点。
+	draw_set_transform(Vector2(4, 5), 0.0, Vector2(1.0, 0.49))
+	draw_circle(Vector2.ZERO, 38.0, Color(0.08, 0.10, 0.07, 0.39), true, -1.0, true)
+	draw_set_transform(Vector2.ZERO)
+	draw_colored_polygon(PackedVector2Array([Vector2(-35, 4), Vector2(-31, -12), Vector2(-15, -24),
+		Vector2(6, -29), Vector2(28, -20), Vector2(39, -4), Vector2(30, 9), Vector2(-17, 13)]), Color("614d37"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-31, -12), Vector2(-15, -24), Vector2(6, -29),
+		Vector2(28, -20), Vector2(15, -12), Vector2(-11, -9)]), Color("a4865f"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-15, 7), Vector2(-12, -1), Vector2(-5, -9),
+		Vector2(7, -10), Vector2(17, -4), Vector2(22, 7), Vector2(4, 10)]), Color("272c28"))
+	draw_line(Vector2(-24, -12), Vector2(-15, -18), Color("c1a078"), 2.0)
+	draw_line(Vector2(19, 6), Vector2(33, 7), Color("92754c"), 2.0)
 
 
 func _ready() -> void:
@@ -77,6 +97,9 @@ func take_damage(_amount: float, _from_position := Vector2.INF, _heavy := false,
 		var flash := create_tween()
 		_visual.modulate = Color(1.0, 0.5, 0.5)
 		flash.tween_property(_visual, "modulate", Color.WHITE, 0.15)
+	elif species_name == "山猪":
+		self_modulate = Color(1.0, 0.5, 0.5)
+		create_tween().tween_property(self, "self_modulate", Color.WHITE, 0.15)
 	if _hp > 0:
 		return
 	_destroyed = true

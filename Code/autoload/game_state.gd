@@ -96,6 +96,7 @@ var _future_equipment_schema := 0
 var bounty: Dictionary = {}
 ## 当前追踪的已接 NPC 委托；无效 ID 由任务管理器回退。
 var tracked_quest_id := ""
+var camp_waymarks := 0
 const ITEM_MAX := 99
 
 ## stats 对象被重建（reset_all）时通知常驻订阅者（如 SfxManager）重连信号
@@ -124,7 +125,7 @@ var player_snapshot: Variant = null
 ## （默认关，真机性能定位用）
 var settings: Dictionary = {"volume": 0.8, "music_volume": 1.0, "sfx_volume": 1.0,
 	"screen_shake": true, "damage_numbers": true, "auto_aim": false,
-	"hero_skin": "blue", "lantern_shadows": true, "show_fps": false,
+	"hero_skin": "blue", "lantern_shadows": true, "show_fps": false, "live_hero_rig": false,
 	"mobile_shortcut": "bolt", "mobile_recovery": "heal", "equipment_particles_reduced": false}
 ## 本局击杀数（死亡信息/统计用）
 var session_kills: int = 0
@@ -574,6 +575,7 @@ func reset_all() -> bool:
 	_equipment_busy = false
 	bounty = {}
 	tracked_quest_id = ""
+	camp_waymarks = 0
 	var saved := save_now()
 	stats_rebuilt.emit()
 	EventBus.player_progress_changed.emit(stats.level, stats.xp, stats.xp_to_next(), stats.pending_points)
@@ -605,6 +607,14 @@ func _on_stats_changed() -> void:
 
 
 # --- 本地存档（JSON，字段级类型校验，坏档安全忽略） ---
+
+## 两位可选世界记忆，不改变任务状态。
+func read_camp_waymark(site: int) -> void:
+	if site < 0 or site > 1 or camp_waymarks & (1 << site):
+		return
+	camp_waymarks |= 1 << site
+	_queue_save()
+
 
 func _queue_save() -> void:
 	# 首次变更后 2s 必落盘，后续变更不推迟（领先沿防抖）：旧行为每次变更都
@@ -717,6 +727,7 @@ func save_now(include_ecology := true) -> bool:
 		"equipment_offer_id": equipment_offer_id,
 		"bounty": bounty.duplicate(true),
 		"tracked_quest_id": tracked_quest_id,
+		"camp_waymarks": camp_waymarks,
 		"camp_quest": camp_quest.duplicate(true),
 		"outpost_quest": outpost_quest.duplicate(true),
 		"campaign_quest": campaign_quest.duplicate(true),
@@ -1134,6 +1145,8 @@ func _restore_save_data(data: Dictionary) -> bool:
 		pending_equipment = _sanitize_equip_item(saved_offer["slot"], saved_offer)
 		equipment_offer_id = maxi(1, equipment_offer_id)
 	bounty = _sanitize_bounty(data.get("bounty", {}))
+	var raw_waymarks: Variant = data.get("camp_waymarks", 0)
+	camp_waymarks = clampi(int(raw_waymarks), 0, 3) if typeof(raw_waymarks) in [TYPE_INT, TYPE_FLOAT] else 0
 	tracked_quest_id = str(data.get("tracked_quest_id", "")) \
 			if typeof(data.get("tracked_quest_id", "")) == TYPE_STRING else ""
 	var saved_achv: Variant = data.get("achievements", {})
@@ -1157,7 +1170,7 @@ func _restore_save_data(data: Dictionary) -> bool:
 					# 直接 settings[key] 索引会在键缺失时中断整个 _load
 					settings[key] = clampf(_safe_float(saved_settings[key],
 						float(settings.get(key, 1.0))), 0.0, 1.0)
-				"screen_shake", "damage_numbers", "auto_aim", "lantern_shadows", "show_fps", "equipment_particles_reduced":
+				"screen_shake", "damage_numbers", "auto_aim", "lantern_shadows", "show_fps", "equipment_particles_reduced", "live_hero_rig":
 					if typeof(saved_settings[key]) == TYPE_BOOL:
 						settings[key] = saved_settings[key]
 				"mobile_shortcut":

@@ -25,6 +25,19 @@ func _ready() -> void:
 	%AutoAimCheck.button_pressed = bool(GameState.settings.get("auto_aim", false))
 	%LanternCheck.button_pressed = bool(GameState.settings.get("lantern_shadows", true))
 	%FpsCheck.button_pressed = bool(GameState.settings.get("show_fps", false))
+	var vb := get_node("Margin/VB")
+	var row := HBoxContainer.new()
+	row.name = "RigRow"
+	var label := Label.new()
+	label.name = "Label"
+	label.text = "3D 骨骼"
+	row.add_child(label)
+	var check := CheckButton.new()
+	check.button_pressed = bool(GameState.settings.get("live_hero_rig", false))
+	check.tooltip_text = "试验外观：开启实时骨骼，关闭回到选定的像素皮肤"
+	row.add_child(check)
+	vb.add_child(row)
+	check.toggled.connect(func(on: bool) -> void: GameState.set_setting("live_hero_rig", on))
 	_build_sections()
 	_refresh_skin_btn()
 	%VolumeSlider.value_changed.connect(
@@ -69,7 +82,7 @@ func _build_sections() -> void:
 	columns.add_theme_constant_override("separation", 32)
 	vb.add_child(columns)
 	for group: Array in [["声音", "VolumeRow", "MusicRow", "SfxRow"],
-			["冒险", "ShakeRow", "DmgRow", "AimRow", "LanternRow", "FpsRow", "SkinRow"]]:
+			["冒险", "ShakeRow", "DmgRow", "AimRow", "LanternRow", "FpsRow", "SkinRow", "RigRow"]]:
 		var section := VBoxContainer.new()
 		section.custom_minimum_size.x = 324
 		section.size_flags_horizontal = Control.SIZE_EXPAND_FILL

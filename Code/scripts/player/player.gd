@@ -11,6 +11,7 @@ extends CharacterBody2D
 const Skill := preload("res://scripts/character/character_stats.gd")
 const SpritePlayback := preload("res://scripts/animation/sprite_playback.gd")
 const DirectionalWeapon := preload("res://scripts/player/directional_weapon.gd")
+const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
 const GuardFeedback := preload("res://scripts/player/guard_feedback.gd")
 const SkillFeedback := preload("res://scripts/player/skill_feedback.gd")
 
@@ -211,6 +212,9 @@ func _ready() -> void:
 	safe_margin = 0.5
 	add_to_group("player")
 	_visual_anchor = visual.position
+	# Keep temporary combat material slots free; only the character sprite inherits.
+	material = DEPTH_ART.prop_material()
+	visual.use_parent_material = true
 	stats = GameState.stats
 	# 三忍皮肤：按存档外观换帧（动画名同构；场景默认已接蓝忍，非蓝才需要换）
 	var hero_skin: String = str(GameState.settings.get("hero_skin", "blue"))
@@ -280,6 +284,9 @@ func _ready() -> void:
 
 	# 仅渲染根节点插值，物理／碰撞／子节点锚点仍沿用权威状态。
 	add_child(preload("res://scripts/player/actor_render_sync.gd").new())
+	var rig := load("res://scripts/main/hd2d/rig/hero_rig.gd").new() as Node
+	rig.name = "LiveHeroRig"
+	add_child(rig)
 	# top_level 相机不再继承出生/读档位置；首个物理查询前同步实际视口。
 	if cam != null:
 		cam.snap_to_player()
@@ -1573,13 +1580,13 @@ var _context_payload: Dictionary = {}
 
 
 func _current_context() -> Dictionary:
-	if _is_dead or GameState.dialogue_open or get_tree().paused:
+	if _is_dead or GameState.dialogue_open or get_tree().paused or process_mode == Node.PROCESS_MODE_DISABLED:
 		return {"available": false, "target_id": "", "label": "交互"}
 	var npc := _nearest_npc()
 	if npc != null:
 		var label := "交谈"
 		if npc is TownDoor:
-			label = "出门" if npc.is_exit else "进入" + npc.title
+			label = npc.interaction_action()
 		elif npc.get("interaction_label") != null:
 			label = str(npc.get("interaction_label"))
 		elif npc.get("landmark_id") != null:
@@ -1588,7 +1595,9 @@ func _current_context() -> Dictionary:
 		else:
 			label = "开启"
 		var title := str(npc.get("title")) if npc.get("title") != null else ""
-		if npc.get("context_title") != null: title = str(npc.get("context_title"))
+		if npc is TownDoor:
+			title = npc.interaction_title()
+		elif npc.get("context_title") != null: title = str(npc.get("context_title"))
 		return {"available": true, "target_id": "npc:%d" % npc.get_instance_id(), "label": label, "target_title": title}
 	var manager := get_tree().get_first_node_in_group("quest_manager")
 	if manager != null and manager.has_method("outpost_context"):

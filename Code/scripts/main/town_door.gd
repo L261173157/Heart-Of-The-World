@@ -7,6 +7,9 @@ var title := "旅舍"
 var is_exit := false
 var prompt_height := -166.0
 var courtyard_gate := false
+# Optional copy for doors whose destination matters more than their generic type.
+var destination_action := ""
+var destination_title := ""
 var destination := Vector2.ZERO
 var travel: Callable
 var _players: Array[Node2D] = []
@@ -40,6 +43,7 @@ func _ready() -> void:
 	_prompt.name = "DoorPrompt"
 	_prompt.position = Vector2(-100, -64.0 if is_exit else prompt_height)
 	_prompt.size = Vector2(200, 28)
+	_prompt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_prompt.add_theme_font_size_override("font_size", 20)
 	_prompt.add_theme_color_override("font_color", Color("ffe0a0"))
@@ -66,10 +70,29 @@ func interact() -> void:
 			return
 
 
+func interaction_action() -> String:
+	if not destination_action.is_empty():
+		return destination_action
+	return "出门" if is_exit else "进入" + title
+
+
+func interaction_title() -> String:
+	return destination_title if not destination_title.is_empty() else title
+
+
+func _prompt_copy(nearby: bool, using_touch: bool) -> String:
+	if not nearby:
+		return "出口" if is_exit and destination_title.is_empty() else interaction_title()
+	if using_touch:
+		# The world sign is not clickable; the actual button is in the HUD.
+		return interaction_action() if destination_action.is_empty() else "轻点「%s」" % interaction_action()
+	return "%s · 交互 E" % interaction_action()
+
+
 func _refresh_prompt() -> void:
 	if _prompt == null:
 		return
-	_prompt.text = ("出门 · 交互 E" if is_exit else "进入%s · 交互 E" % title) if can_interact() else ("出口" if is_exit else title)
+	_prompt.text = _prompt_copy(can_interact(), OS.has_feature("mobile"))
 	queue_redraw()
 
 

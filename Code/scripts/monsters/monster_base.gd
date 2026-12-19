@@ -299,6 +299,9 @@ func _ready() -> void:
 	safe_margin = 0.5
 	add_to_group("monsters")
 	_visual_anchor = visual.position
+	# Keep the transient per-sprite hit material free for the existing feedback.
+	material = preload("res://scripts/main/hd2d/depth_art.gd").prop_material()
+	visual.use_parent_material = true
 	_snap_visual_to_body()
 	_nav = NavigationAgent2D.new()
 	_nav.path_desired_distance = 12.0

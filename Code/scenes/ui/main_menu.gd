@@ -121,6 +121,7 @@ func _apply_style() -> void:
 	_vignette = Control.new()
 	_vignette.set_script(MENU_VIGNETTE)
 	_vignette.name = "AdventureVignette"
+	_vignette.add_to_group("hd2d_title_vignette")
 	add_child(_vignette)
 	move_child(_vignette, $Bg.get_index() + 1)
 	_menu_caption = Label.new()
