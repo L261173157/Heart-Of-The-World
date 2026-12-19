@@ -48,6 +48,8 @@ jobs:
             tests: monster_growth_persistence,boss_age_balance,gameplay_tasks,ecology_feedback,gameplay_choices_ui
           - suite: interaction
             tests: chest_attack_priority,mobile_controls,combat_feedback,town_interaction,camp_courtyard,quest_clarity,quest_lifecycle,guard_controls
+          - suite: hd2d
+            tests: hd2d_live_rig,hd2d_world_coverage
           - suite: camp_pilot
             tests: camp_quest_core,camp_pilot_contract,camp_pilot_lifecycle,six_button_hud
           - suite: outpost_chapter
