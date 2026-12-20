@@ -174,8 +174,11 @@ func _run() -> void:
 			and GameState.count_item("gold-key") == keys_before + 1 and paid_gold == sold_gold + int(quest["gold"])
 			and _completed == 1, "真实触屏交付恰好扣一份材料、发一次金币经验金钥匙")
 	_check(_last_completion.contains("交付领奖成功") and Presentation.npc_status(COLLECT_ID)["state"] == "completed"
-			and _hud.quest_label.text.contains("暂无进行中"), "成功反馈与NPC已完成清楚可见，常驻区不滞留已结单")
+			and _hud.quest_label.text == "冒险日志" and _hud._tracked_plate.size == Vector2(132, 48), "成功反馈与NPC已完成清楚可见，常驻区不滞留已结单")
 	_check(_npc._quest_marker.text.contains("已完成"), "领奖后真实NPC保留已完成标记")
+	await _touch(_hud.quest_label)
+	_check(_hud._task_layer.visible, "小尺寸冒险日志也能通过真实触屏打开")
+	_hud._close_choice_layer()
 	await _capture("quest-completed")
 	EventBus.quest_claim_requested.emit(id)
 	EventBus.dialogue_confirmed.emit(quest)

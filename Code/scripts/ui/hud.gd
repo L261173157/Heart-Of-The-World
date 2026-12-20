@@ -1624,27 +1624,44 @@ func _on_threat_warning(_threat: float) -> void:
 	tween.tween_property(threat_rect, "color:a", 0.0, 0.5)
 
 
-func _on_quest_updated(text: String) -> void:
+func _on_quest_updated(_text: String) -> void:
 	quest_label.visible = true
-	quest_label.text = "未跟踪委托\n点击选择当前目标"
 	for quest: Dictionary in _task_snapshot:
 		if str(quest.get("id", "")) != _tracked_quest_id:
 			continue
 		var objective := QuestPresentation.next_action(quest)
 		var progress := str(quest.get("step_progress", "%d/%d" % [int(quest.get("progress", 0)), int(quest.get("need", 1))]))
-		quest_label.text = "%s  %s\n%s" % [quest.get("ui_title", quest.get("title", "当前委托")), progress, objective]
+		_set_quest_hud("%s  %s\n%s" % [quest.get("ui_title", quest.get("title", "当前委托")), progress, objective], true)
 		return
 	if _task_snapshot.is_empty():
 		var campaign_summary := CampaignQuest.completed_summary(GameState.campaign_quest, true)
 		if not campaign_summary.is_empty():
-			quest_label.text = campaign_summary
+			_set_quest_hud(campaign_summary, true)
 			return
-	if _task_snapshot.is_empty() and GameState.outpost_quest.get("stage", "") == "completed" and GameState.outpost_quest.get("last_summary", false):
-		# 修复后仍给出明确的自愿交接，避免通用空任务文案吞掉常驻巡守的后续线索。
-		quest_label.text = "失联的前哨  3/3\n" + ("前哨已恢复 · 与留守巡守交流后续线索" if not GameState.outpost_quest.get("evidence", {}).get("next_clue_received", false) else "区域线索已记录 · 可以自由探索")
+		if GameState.outpost_quest.get("stage", "") == "completed" and GameState.outpost_quest.get("last_summary", false):
+			# 保留明确的前哨交接，不将其误当作空面板。
+			var handoff := "前哨已恢复 · 与留守巡守交流后续线索" if not GameState.outpost_quest.get("evidence", {}).get("next_clue_received", false) else "区域线索已记录 · 可以自由探索"
+			_set_quest_hud("失联的前哨  3/3\n" + handoff, true)
+			return
+	_set_quest_hud("冒险日志", false)
+
+
+func _set_quest_hud(label: String, wide: bool) -> void:
+	_quest_hud_wide = wide
+	quest_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
+	quest_label.text = label
+	_layout_quest_hud()
+
+
+func _layout_quest_hud() -> void:
+	var root := get_node("Root") as Control
+	if not is_instance_valid(_tracked_plate):
 		return
-	if _task_snapshot.is_empty() and not text.is_empty():
-		quest_label.text = "暂无进行中的委托\n与附近居民交流 · 点击查看"
+	_tracked_plate.position = Vector2(320, 14)
+	_tracked_plate.size = Vector2(clampf(root.size.x - 650, 230, 500), 86) if _quest_hud_wide else Vector2(132, 48)
+	quest_label.position = _tracked_plate.position + Vector2(16, 10 if _quest_hud_wide else 0)
+	quest_label.custom_minimum_size = Vector2.ZERO
+	quest_label.size = _tracked_plate.size - Vector2(32, 20 if _quest_hud_wide else 0)
 
 
 func _on_quest_completed(receipt: String) -> void:
@@ -2489,6 +2506,7 @@ var _map_layer: Control
 var _stats_overview_layer: Control
 var _menu_growth_btn: Button
 var _tracked_plate: Panel
+var _quest_hud_wide := false
 var _dialogue_options: Array = []
 var _dialogue_questions: Array = []
 var _dialogue_rules := ""
@@ -2654,11 +2672,7 @@ func _layout_six_button_hud() -> void:
 	top.size = Vector2(246, 70)
 	_hud_plate.position = Vector2(14, 14)
 	_hud_plate.size = Vector2(292, 88)
-	_tracked_plate.position = Vector2(320, 14)
-	_tracked_plate.size = Vector2(clampf(root.size.x - 650, 230, 500), 86)
-	quest_label.position = Vector2(336, 24)
-	quest_label.custom_minimum_size = Vector2.ZERO
-	quest_label.size = Vector2(_tracked_plate.size.x - 32, 66)
+	_layout_quest_hud()
 	# 当前交互居民的名字在角色上方；反馈放到下方中间的空档，不压住名字或六键。
 	var feedback_width := minf(480.0, maxf(240.0, root.size.x - 728.0))
 	_combat_toast.offset_left = -feedback_width * 0.5

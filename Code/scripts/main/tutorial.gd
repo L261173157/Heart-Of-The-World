@@ -8,10 +8,6 @@ extends Node
 
 const OPENING_DELAY := 1.5
 const SECOND_HINT_DELAY := 14.0
-## 找怪引导的等待窗：出生斑块内没有营地（最近据点 ≈4000px，约 10 秒脚程），
-## 玩家若一直没开杀多半是在"附近怎么没有怪"里迷失——到点仍未击杀就指路
-const FIND_CAMP_DELAY := 30.0
-
 ## 每物种首次击杀的机制讲解（教学即卖点：把破解思路直接告诉玩家）；
 ## 22 物种全覆盖（美术 v5 纯 NA 名录）
 const FIRST_KILL_TIPS := {
@@ -67,8 +63,6 @@ func _ready() -> void:
 		get_tree().create_timer(OPENING_DELAY, false).timeout.connect(_hint_opening1.bind(controls))
 	if not _seen("open2"):
 		get_tree().create_timer(SECOND_HINT_DELAY, false).timeout.connect(_hint_opening2)
-	if not _seen("find_camp"):
-		get_tree().create_timer(FIND_CAMP_DELAY, false).timeout.connect(_hint_find_camp)
 
 	EventBus.player_entered_region.connect(_on_region)
 	EventBus.monster_killed_by_player.connect(_on_kill)
@@ -109,17 +103,12 @@ func _hint_opening1(controls: String) -> void:
 
 func _hint_opening2() -> void:
 	if GameState.outpost_quest.is_empty():
+		var actor := get_tree().get_first_node_in_group("player") as Node2D
+		if actor == null or actor.global_position.distance_to(WorldConfig.spawn_pos()) > WorldConfig.HOME_CAMP_RADIUS:
+			return
 		_hint("open2", "营地巡守周照一直望着旧道。靠近交谈，问问前哨出了什么事")
 	else:
 		_hint("open2", "任务栏会记下当前线索；想重看人物的话，可以打开任务记录")
-
-
-func _hint_find_camp() -> void:
-	# 到点仍未开杀才点亮（flag 在 _hint 内写档，一次性）；已开杀说明玩家
-	# 自己找到了怪，不再打扰
-	if GameState.session_kills > 0 or _seen("find_camp") or not GameState.outpost_quest.is_empty():
-		return
-	_hint("find_camp", "想沿旧道出发，先和营地巡守周照聊聊。他正在等前哨的消息")
 
 
 func _on_region(region_id: String, display_name: String) -> void:
