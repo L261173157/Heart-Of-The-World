@@ -8,6 +8,7 @@ extends Node2D
 
 ## 块边长（世界像素，32×32 瓦）
 const CHUNK := 512
+const GLINT_SHADER := preload("res://scripts/main/hd2d/wet_glint.gdshader")
 const DEPTH_ART := preload("res://scripts/main/hd2d/depth_art.gd")
 
 ## 玩家所在块周围保持的块半径（5×5 窗口，覆盖视野+冲刺余量）
@@ -25,6 +26,7 @@ const APPLY_PER_FRAME := 1
 signal chunk_ready(origin: Vector2i)
 signal chunk_freed(origin: Vector2i)
 
+var _glint_material: ShaderMaterial
 var _chunks := {}          # "cx,cy" -> {"sprite": Sprite2D}
 var _pending := {}         # "cx,cy" -> true（已入队未上屏）
 var _last_center := Vector2i(1 << 30, 1 << 30)
@@ -146,8 +148,8 @@ func _dist2_to_center(origin: Vector2i) -> int:
 func _spawn_sync(origin: Vector2i) -> void:
 	if origin == Vector2i(-1, -1) or _chunks.has(_key(origin)):
 		return
-	var img := TerrainPainter.paint_chunk(origin, CHUNK / TerrainPainter.TS)
-	_add_sprite(origin, img)
+	var painted := TerrainPainter.paint_streamed_chunk(origin, CHUNK / TerrainPainter.TS)
+	_add_sprite(origin, painted["image"], painted["glint"])
 
 
 # --- 工作线程：出队 → 绘制 → 回传 ---
@@ -162,9 +164,10 @@ func _worker() -> void:
 			continue
 		origin = _queue.pop_front()
 		_mutex.unlock()
-		var img := TerrainPainter.paint_chunk(origin, CHUNK / TerrainPainter.TS)
+		var painted := TerrainPainter.paint_streamed_chunk(origin, CHUNK / TerrainPainter.TS)
+		painted["origin"] = origin
 		_mutex.lock()
-		_results.append({"origin": origin, "image": img})
+		_results.append(painted)
 		_mutex.unlock()
 
 
@@ -185,16 +188,28 @@ func _apply_results() -> void:
 		if _dist2_to_center(origin) > EVICT_RADIUS * EVICT_RADIUS:
 			continue
 		if not _chunks.has(key):
-			_add_sprite(origin, result["image"])
+			_add_sprite(origin, result["image"], result["glint"])
 
 
-func _add_sprite(origin: Vector2i, img: Image) -> void:
+func _add_sprite(origin: Vector2i, img: Image, glint: Image) -> void:
 	var sprite := Sprite2D.new()
 	sprite.centered = false
 	sprite.material = DEPTH_ART.ground_material()
 	sprite.add_to_group("hd2d_streamed_ground")
 	sprite.position = Vector2(origin)
 	sprite.texture = ImageTexture.create_from_image(img)
+	if glint != null:
+		if _glint_material == null:
+			_glint_material = ShaderMaterial.new()
+			_glint_material.shader = GLINT_SHADER
+		var reflections := Sprite2D.new()
+		reflections.name = "WetGlint"
+		reflections.centered = false
+		reflections.texture = ImageTexture.create_from_image(glint)
+		reflections.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		reflections.material = _glint_material
+		reflections.scale = Vector2.ONE * (TerrainPainter.TS / 4.0)
+		sprite.add_child(reflections)
 	add_child(sprite)
 	_chunks[_key(origin)] = {"sprite": sprite}
 	chunk_ready.emit(origin)

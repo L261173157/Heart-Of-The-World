@@ -124,17 +124,29 @@ static func ensure_atlases() -> void:
 
 ## 世界取样加一圈邻格；边界、岸线和纹理相位均不依赖块的大小与加载顺序。
 static func paint_chunk(origin: Vector2i, tiles: int) -> Image:
+	return _paint(origin, tiles, false)["image"]
+
+
+## Both maps are sampled in the same pass. The mask never changes gameplay or terrain pixels.
+static func paint_streamed_chunk(origin: Vector2i, tiles: int) -> Dictionary:
+	return _paint(origin, tiles, true)
+
+
+static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary:
 	ensure_atlases()
 	var dim := tiles + 2
 	var terr1 := PackedStringArray()
 	var terr2 := PackedStringArray()
 	var mat1 := PackedInt32Array()
 	var wet := PackedByteArray()
+	var liquid := PackedByteArray()
 	var mix := PackedFloat32Array()
 	terr1.resize(dim * dim)
 	terr2.resize(dim * dim)
 	mat1.resize(dim * dim)
 	wet.resize(dim * dim)
+	if want_glint:
+		liquid.resize(dim * dim)
 	mix.resize(dim * dim)
 	var base_gtx := floori(float(origin.x) / TS)
 	var base_gty := floori(float(origin.y) / TS)
@@ -148,11 +160,16 @@ static func paint_chunk(origin: Vector2i, tiles: int) -> Image:
 			var t1 := BiomeMap.terrain_of_patch(field["id1"])
 			terr1[idx] = t1
 			terr2[idx] = BiomeMap.terrain_of_patch(field["id2"])
-			mat1[idx] = _material(t1, gtx, gty, center, field["id1"])
+			var kind := ObstacleField.liquid_kind_in(t1, center, field["id1"])
+			mat1[idx] = 2 if not kind.is_empty() else _ground_material(t1, gtx, gty, center)
+			if want_glint:
+				liquid[idx] = 2 if kind == "lava" else (1 if kind == "water" else 0)
 			wet[idx] = int(mat1[idx] == 2 or (mat1[idx] == 1 and t1 == "swamp"))
 			var dd := sqrt(float(field["d2"])) - sqrt(float(field["d1"]))
 			mix[idx] = clampf(1.0 - dd / BLEND_PX, 0.0, 1.0) * 0.5
 	var img := Image.create(tiles * TS, tiles * TS, false, Image.FORMAT_RGBA8)
+	var mask := PackedByteArray()
+	var side := tiles * 4
 	for ty in tiles:
 		for tx in tiles:
 			var idx := (ty + 1) * dim + tx + 1
@@ -160,6 +177,17 @@ static func paint_chunk(origin: Vector2i, tiles: int) -> Image:
 			var phase := posmod(base_gtx + tx, 2) + posmod(base_gty + ty, 2) * 2
 			var dst := Vector2i(tx * TS, ty * TS)
 			var material := mat1[idx]
+			if want_glint and liquid[idx] != 0:
+				if mask.is_empty():
+					mask.resize(side * side)
+				var shore := _edge_mask(liquid, idx, dim, liquid[idx])
+				# Four samples per tile side. Keep glints away from the dry edge of the shore.
+				for y in 4:
+					for x in 4:
+						var outer := (x == 0 and (shore & EDGE_W) != 0) or (x == 3 and (shore & EDGE_E) != 0) \
+							or (y == 0 and (shore & EDGE_N) != 0) or (y == 3 and (shore & EDGE_S) != 0)
+						if not outer:
+							mask[(ty * 4 + y) * side + tx * 4 + x] = 255 if liquid[idx] == 2 else 127
 			if wet[idx] != 0:
 				var edges := _edge_mask(wet, idx, dim, 1)
 				img.blit_rect(_water_edges[t1], _edge_rect(edges, phase), dst)
@@ -178,7 +206,8 @@ static func paint_chunk(origin: Vector2i, tiles: int) -> Image:
 				var secondary := _ground_material(terr2[idx], base_gtx + tx, base_gty + ty, center)
 				img.blend_rect((_overlays[terr2[idx]] as Array)[step],
 					_surface_rect(secondary, phase), dst)
-	return img
+	var glint := Image.create_from_data(side, side, false, Image.FORMAT_R8, mask) if not mask.is_empty() else null
+	return {"image": img, "glint": glint}
 
 
 static func _edge_mask(values: Variant, idx: int, dim: int, match_value: int) -> int:

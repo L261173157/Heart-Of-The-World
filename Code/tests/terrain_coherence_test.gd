@@ -5,6 +5,7 @@ extends SceneTree
 var _checks := 0
 var _failures := 0
 var _liquid_samples := 0
+var _glint_samples := 0
 
 
 func _initialize() -> void:
@@ -38,6 +39,7 @@ func _run() -> void:
 		_check(not TerrainPainter.is_camp_path(spawn + Vector2(650, 0)), "步道不延伸到未验证的野外")
 		_check(not TerrainPainter.is_camp_path(ObstacleField.interior_pocket(0)), "室内不生成营地步道")
 	_test_atlases()
+	_check(_glint_samples > 0, "照明样本有真水或熔岩反光，不是全零")
 	_check(_liquid_samples > 0, "权威液体对照包含真实湿格，避免全干样本假通过")
 	BiomeMap.configure(original_seed)
 	if _failures == 0:
@@ -61,6 +63,27 @@ func _test_partition(origin: Vector2i, label: String) -> void:
 	var shifted := TerrainPainter.paint_chunk(origin + Vector2i(112, 80), 12)
 	_check(shifted.get_data() == full.get_region(Rect2i(112, 80, 192, 192)).get_data(),
 		"%s 任意窗口裁切等价" % label)
+	var bundle := TerrainPainter.paint_streamed_chunk(origin, 32)
+	var shifted_bundle := TerrainPainter.paint_streamed_chunk(origin + Vector2i(112, 80), 12)
+	_check(bundle["image"].get_data() == full.get_data(), "%s 反光不修改原始地表" % label)
+	var m := _glint_image(bundle, 128)
+	var m2 := _glint_image(shifted_bundle, 48)
+	_check(m.get_region(Rect2i(28, 20, 48, 48)).get_data() == m2.get_data(), "%s 反光遮罩任意窗口一致" % label)
+	var valid := true
+	for y in range(0, 32, 2):
+		for x in range(0, 32, 2):
+			var code := roundi(m.get_pixel(x * 4 + 1, y * 4 + 1).r * 255.0)
+			if code == 0:
+				continue
+			_glint_samples += 1
+			var kind := ObstacleField.liquid_kind_at(Vector2(origin) + Vector2(x * 16 + 8, y * 16 + 8))
+			valid = valid and ((kind == "water" and code == 127) or (kind == "lava" and code == 255))
+	_check(valid, "%s 仅权威液体发光，水和熔岩分别编码" % label)
+
+
+func _glint_image(painted: Dictionary, side: int) -> Image:
+	var glaze: Image = painted["glint"]
+	return Image.create(side, side, false, Image.FORMAT_R8) if glaze == null else glaze
 
 
 func _test_world_parity(origin: Vector2i, terrain: String) -> void:

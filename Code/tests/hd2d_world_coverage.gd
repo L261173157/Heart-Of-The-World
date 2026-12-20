@@ -48,14 +48,21 @@ func run() -> void:
 		terrain.warmup()
 		await frames(2)
 		rig.tick_pose(1.0 / 60.0)
-		var landed_terrain := BiomeMap.terrain_at(hero.global_position)
-		var origin := (hero.global_position / float(ChunkStreamer.CHUNK)).floor() * ChunkStreamer.CHUNK
+		# Streaming can be slower when a tile contains the optional reflection mask.
+		# Wait for the actual ground under the landed actor, not a fixed frame count.
 		var found_ground := false
-		for sprite: Sprite2D in get_tree().get_nodes_in_group("hd2d_streamed_ground"):
-			if sprite.global_position == origin:
-				found_ground = sprite.material == DEPTH.ground_material() and sprite.texture != null
+		var landed_terrain := ""
+		for attempt in 24:
+			landed_terrain = BiomeMap.terrain_at(hero.global_position)
+			var origin := (hero.global_position / float(ChunkStreamer.CHUNK)).floor() * ChunkStreamer.CHUNK
+			for sprite: Sprite2D in get_tree().get_nodes_in_group("hd2d_streamed_ground"):
+				if sprite.global_position == origin and sprite.material == DEPTH.ground_material() and sprite.texture != null:
+					found_ground = true
+					break
+			if found_ground:
 				break
-		check(found_ground and landed_terrain == family, "%s 使用实际群系地块和世界光影" % family)
+			await frames(1)
+		check(found_ground and landed_terrain == family, "%s 使用实际群系地块和世界光影 (landed=%s, loaded=%s)" % [family, landed_terrain, found_ground])
 		check(rig.elevation_px == 0.0, "出院传送恢复 %s 脚点" % family)
 	var buildings := get_tree().get_nodes_in_group("hd2d_camp_building")
 	check(buildings.size() == 5, "营地实际五座建筑已挂载")
