@@ -71,6 +71,17 @@ func _run() -> void:
 		_check(snapshot is Dictionary and int(snapshot.get("camp_waymarks", 0)) == 3, "隔离存档含两处已读")
 		GameState.save_enabled = false
 
+	# 近身入口应选中观察点，而非附近先前已有的支线牌。
+	var toward_camp := p.direction_to(camp)
+	for offset: Vector2 in [toward_camp * 64.0, toward_camp.rotated(0.66) * 61.0, toward_camp.rotated(-0.66) * 58.0]:
+		if not view._fits(p + offset, 18.0) or not view._clear_sight(p + offset, p, true):
+			continue
+		player.teleport_to(p + offset)
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		var context: Dictionary = player._current_context()
+		_check(context.get("target_title", "") == view.title, "靠近石洼优先显示真实观察入口 %s" % offset)
+
 	var sim: EcologySim = world._sim
 	var key: String = "%s|山猪" % view._region_id
 	if not _out.is_empty() and DisplayServer.get_name() != "headless":

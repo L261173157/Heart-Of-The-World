@@ -2,6 +2,7 @@
 extends Node2D
 
 const SPECIES := "山猪"
+const CONTEXT_CLEARANCE := 204.0 # 两个 96px 交互圈不叠加，留少量净空。
 const DIRECTIONS := ["东", "东南", "南", "西南", "西", "西北", "北", "东北"]
 var title := "风口石洼"
 var interaction_label := "观察"
@@ -9,6 +10,8 @@ var _sim: EcologySim
 var _region_id := ""
 var _den_position := Vector2.INF
 var _approach := Vector2.INF
+# 稀疏的远行地貌，不画连续线、不改变生态或寻路。
+var trail_outcrops: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF]
 
 
 func setup(sim: EcologySim) -> bool:
@@ -20,12 +23,18 @@ func setup(sim: EcologySim) -> bool:
 	_sim = sim
 	_region_id = region.id
 	var den := sim.camp_pos(region, species)
+	var occupied_context: Array[Vector2] = []
+	for item: Dictionary in CampaignLayout.objects() + OutpostLayout.objects() + LandmarkRegistry.landmarks():
+		var anchor: Vector2 = item.get("position", item.get("pos", Vector2.INF))
+		if anchor.distance_to(den) < 650.0:
+			occupied_context.append(anchor)
 	var base_angle := (home - den).angle()
-	for distance: float in [210.0, 245.0, 275.0, 175.0]:
+	for distance: float in [210.0, 245.0, 275.0, 175.0, 315.0, 350.0]:
 		for turn: float in [0.0, 30.0, -30.0, 60.0, -60.0, 100.0, -100.0, 180.0]:
 			var p := den + Vector2.from_angle(base_angle + deg_to_rad(turn)) * distance
 			if p.distance_to(home) <= WorldConfig.HOME_CAMP_RADIUS + 160.0 \
-					or not _fits(p, 50.0) or not _clear_sight(p, den, false):
+					or not _fits(p, 50.0) or not _clear_sight(p, den, false) \
+					or not _has_context_clearance(p, occupied_context):
 				continue
 			_den_position = den
 			position = p
@@ -36,8 +45,34 @@ func setup(sim: EcologySim) -> bool:
 				if _fits(near, 58.0) and _clear_sight(near, p, true):
 					_approach = near
 					break
+			_choose_trail_outcrops(home)
 			return true
 	return false
+
+
+func _has_context_clearance(p: Vector2, anchors: Array[Vector2]) -> bool:
+	for anchor: Vector2 in anchors:
+		if p.distance_squared_to(anchor) < CONTEXT_CLEARANCE * CONTEXT_CLEARANCE:
+			return false
+	return true
+
+
+func _choose_trail_outcrops(home: Vector2) -> void:
+	var forward := home.direction_to(position)
+	var side := forward.orthogonal()
+	# 搜索小范围可站且有净空的地方；某一段不合适就不画，不跨越水体或围墙承诺路线。
+	for i in trail_outcrops.size():
+		var center := home.lerp(position, 0.22 + 0.24 * i)
+		for along: float in [0.0, -144.0, 144.0, -288.0, 288.0]:
+			for lateral: float in [66.0, -66.0, 132.0, -132.0, 210.0, -210.0]:
+				var at := center + forward * along + side * lateral
+				var foot := at - side * signf(lateral) * 72.0
+				if at.distance_to(home) > WorldConfig.HOME_CAMP_RADIUS + 160.0 \
+						and _fits(at, 76.0) and _fits(foot, 24.0) and _clear_sight(foot, at, true):
+					trail_outcrops[i] = at
+					break
+			if trail_outcrops[i].is_finite():
+				break
 
 
 func _fits(p: Vector2, margin: float) -> bool:
@@ -73,7 +108,11 @@ func current_status() -> String:
 
 
 func trail_heading(from: Vector2) -> String:
-	var index := posmod(roundi(from.angle_to_point(global_position) / (TAU / 8.0)), 8)
+	return heading_to(from, global_position)
+
+
+func heading_to(from: Vector2, to: Vector2) -> String:
+	var index := posmod(roundi(from.angle_to_point(to) / (TAU / 8.0)), 8)
 	return DIRECTIONS[index]
 
 
@@ -102,6 +141,9 @@ func _draw() -> void:
 	if not _den_position.is_finite():
 		return
 	# 低矮露岩独立于战斗和寻路；不加 UI 箭头，不让外观像堵路的实体。
+	for i in trail_outcrops.size():
+		if trail_outcrops[i].is_finite():
+			_draw_trail_outcrop(trail_outcrops[i] - position, i)
 	if _approach.is_finite():
 		var a := _approach - position
 		_draw_shelf(a, 1.95)
@@ -119,6 +161,26 @@ func _draw() -> void:
 		for i in 3:
 			var p := step * (13.0 + 8.0 * i)
 			draw_line(p - Vector2(4, 3), p + Vector2(5, 2), Color("957354"), 3)
+
+
+func _draw_trail_outcrop(at: Vector2, shape: int) -> void:
+	# 长形薄边+冷投影；岩层裸露在地面，刻意不像可破坏的大块障碍。
+	match shape:
+		0: # 双断岩
+			_draw_shelf(at + Vector2(-27, 4), 1.42)
+			_draw_shelf(at + Vector2(22, -12), 1.12)
+			_draw_shelf(at + Vector2(36, 15), 0.42)
+		1: # 弧砾滩
+			for n in range(5):
+				var angle := 0.30 + n * 0.58
+				var offset := Vector2(cos(angle) * 52.0, sin(angle) * 23.0)
+				_draw_shelf(at + offset, 0.38 + 0.10 * (n % 3))
+			_draw_shelf(at + Vector2(9, 5), 0.83)
+		2: # 沿坡的长石脊
+			_draw_shelf(at + Vector2(-36, -3), 0.83)
+			_draw_shelf(at + Vector2(-1, -9), 1.32)
+			_draw_shelf(at + Vector2(38, -13), 0.95)
+			_draw_shelf(at + Vector2(55, 9), 0.34)
 
 
 func _draw_shelf(at: Vector2, size: float) -> void:
