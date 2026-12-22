@@ -45,6 +45,25 @@ func _run() -> void:
 	if approach.is_finite():
 		_check(view._fits(approach, 58.0) and view._clear_sight(approach, p, true), "露岩至石洼可步行，不画假通路")
 		print("DEN APPROACH home=", camp, " landmark=", approach, " overlook=", p, " den=", den)
+	var trail: PackedVector2Array = view.hunting_trail.duplicate()
+	print("HUNTING TRAIL seed=%d patches=%d" % [_seed, trail.size()])
+	_check(not trail.is_empty(), "这两个样本可形成真实干地草径")
+	var trail_safe := true
+	var side: Vector2 = view.trail_outcrops[1].direction_to(view.trail_outcrops[2]).orthogonal()
+	for at in trail:
+		trail_safe = trail_safe and view._trail_ground(at, side)
+		for item: Dictionary in CampaignLayout.objects() + OutpostLayout.objects() + LandmarkRegistry.landmarks():
+			var anchor: Vector2 = item.get("position", item.get("pos", Vector2.INF))
+			trail_safe = trail_safe and anchor.distance_to(at) >= 104.0
+	_check(trail_safe, "草径不覆盖墙、水域或已有交互物件")
+	_check(view.get_node_or_null("OldHuntingTrail") is Node2D, "草径仅为地景节点")
+	var second: Vector2 = view.trail_outcrops[1]
+	view.trail_outcrops[1] = Vector2.INF
+	view._choose_hunting_trail()
+	_check(view.hunting_trail.is_empty(), "缺少砾滩时不生成虚假通路")
+	view.trail_outcrops[1] = second
+	view._choose_hunting_trail()
+	_check(view.hunting_trail == trail, "同一地图重复生成保持一致")
 	_check(view.current_status() == "occupied", "真实新世界初始巢存在")
 	var player := get_tree().get_first_node_in_group("player") as Player
 	var hints: Array[String] = []
@@ -70,6 +89,20 @@ func _run() -> void:
 		var snapshot: Variant = JSON.parse_string(FileAccess.get_file_as_string(GameState.SAVE_PATH))
 		_check(snapshot is Dictionary and int(snapshot.get("camp_waymarks", 0)) == 3, "隔离存档含两处已读")
 		GameState.save_enabled = false
+
+
+	# 模拟首处地貌不生成的合法回退；必须仍能知道营地方向和石洼信息。
+	if west != null:
+		var originally: Vector2 = view.trail_outcrops[0]
+		view.trail_outcrops[0] = Vector2.INF
+		player.teleport_to(west.position + Vector2(29, 17))
+		await get_tree().physics_frame
+		var count := hints.size()
+		player._try_interact()
+		_check(hints.size() > count and not hints[-1].contains("灰白断岩")
+			and hints[-1].contains("就能回营") and hints[-1].contains("风口石洼"),
+			"首处地貌省略时不报假线索，仍提示回营和石洼")
+		view.trail_outcrops[0] = originally
 
 	# 近身入口应选中观察点，而非附近先前已有的支线牌。
 	var toward_camp := p.direction_to(camp)

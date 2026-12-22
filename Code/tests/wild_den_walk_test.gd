@@ -20,7 +20,8 @@ var _progress_since_cue := 0.0
 var _max_gap_px := 0.0
 var _failed := 0
 var _checks := 0
-var _outbound := false
+var _track_views := false
+var _direction := "out"
 var _blocked_point := Vector2.INF
 
 
@@ -81,7 +82,7 @@ func _run() -> void:
 	_check(GameState.camp_waymarks == 3, "真实交互记录两次发现")
 	if not _out.is_empty(): await _capture("camp-stone")
 	_elapsed_px = 0.0
-	_outbound = true
+	_track_views = true
 	for idx in exits.size():
 		var at: Vector2 = exits[idx]
 		if not at.is_finite():
@@ -93,7 +94,7 @@ func _run() -> void:
 			return
 		if not _out.is_empty(): await _capture("part-%d" % [idx + 1])
 	_max_gap_px = maxf(_max_gap_px, _progress_since_cue)
-	_outbound = false
+	_track_views = false
 	var visibility := "通视三处地貌和临巢露岩" if DisplayServer.get_name() == "headless" \
 		else "手机比例镜头内看得到三处地貌和临巢露岩"
 	_check(_seen.size() == 4, visibility)
@@ -102,7 +103,13 @@ func _run() -> void:
 		return
 	_check(GameState.tracked_quest_id.is_empty() and GameState.outpost_quest.is_empty(), "全程未接任务或追踪标记")
 	var outbound := _elapsed_px
+	var outbound_gap := _max_gap_px
 	_elapsed_px = 0.0
+	_max_gap_px = 0.0
+	_progress_since_cue = 0.0
+	_seen.clear()
+	_direction = "back"
+	_track_views = true
 	# 户外原路返回，未按回城按钮也未修改玩家坐标。
 	exits.pop_back()
 	exits.reverse()
@@ -111,8 +118,10 @@ func _run() -> void:
 			_finish()
 			return
 	_check(await _walk(_home + Vector2(0, 100)) and _hero.global_position.distance_to(_home) < 150.0, "走回营地")
-	print("DISTANCE seed=%d outbound=%.1f inbound=%.1f longest_without_new_visible_cue=%.1f" % [
-		_seed, outbound, _elapsed_px, _max_gap_px])
+	_max_gap_px = maxf(_max_gap_px, _progress_since_cue)
+	_track_views = false
+	print("DISTANCE seed=%d outbound=%.1f inbound=%.1f outbound_cue_gap=%.1f return_cue_gap=%.1f return_cues=%d" % [
+		_seed, outbound, _elapsed_px, outbound_gap, _max_gap_px, _seen.size()])
 	if not _out.is_empty(): await _capture("back-in-camp")
 	_finish()
 
@@ -137,9 +146,9 @@ func _build_grid(destination: Vector2) -> void:
 		for column in range(lo.x, hi.x):
 			var cell := Vector2i(column, row)
 			var p := Vector2(cell) * STEP
+			# blocks() 已包含作者实际墙体。保留地也含可走的旧猎场道路，
+			# 不把装饰禁用范围当作阻挡，否则回归自己制造绕路。
 			var cannot := ObstacleField.blocks(p, 20.0) or ObstacleField.liquid_kind_at(p) != ""
-			if p.distance_to(_home) > 730.0:
-				cannot = cannot or CampaignLayout.reserved_ground(p) or OutpostLayout.reserved_ground(p)
 			if not cannot and p.distance_to(_home) <= 970.0:
 				query.transform = Transform2D(0.0, p)
 				cannot = not space.intersect_shape(query, 1).is_empty()
@@ -210,7 +219,7 @@ func _walk_grid(target: Vector2) -> bool:
 			await get_tree().physics_frame
 			var walked := previous.distance_to(_hero.global_position)
 			_elapsed_px += walked
-			if _outbound:
+			if _track_views:
 				_progress_since_cue += walked
 				_check_visible()
 	_release()
@@ -234,7 +243,7 @@ func _check_visible() -> void:
 			_seen[i] = _elapsed_px
 			_max_gap_px = maxf(_max_gap_px, _progress_since_cue)
 			_progress_since_cue = 0.0
-			print("CUE %d travelled=%.1f range=%.1f at=%s" % [i + 1, _elapsed_px, from.distance_to(at), from])
+			print("CUE %s %d travelled=%.1f range=%.1f at=%s" % [_direction, i + 1, _elapsed_px, from.distance_to(at), from])
 
 
 func _release() -> void:

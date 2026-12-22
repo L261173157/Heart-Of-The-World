@@ -12,6 +12,8 @@ var _den_position := Vector2.INF
 var _approach := Vector2.INF
 # 稀疏的远行地貌，不画连续线、不改变生态或寻路。
 var trail_outcrops: Array[Vector2] = [Vector2.INF, Vector2.INF, Vector2.INF]
+# 踩浅的旧猎径，只绘制已验证可通过的干地，不参与导航/碰撞。
+var hunting_trail: PackedVector2Array = []
 
 
 func setup(sim: EcologySim) -> bool:
@@ -46,6 +48,7 @@ func setup(sim: EcologySim) -> bool:
 					_approach = near
 					break
 			_choose_trail_outcrops(home)
+			_choose_hunting_trail()
 			return true
 	return false
 
@@ -75,6 +78,82 @@ func _choose_trail_outcrops(home: Vector2) -> void:
 				break
 
 
+func _choose_hunting_trail() -> void:
+	hunting_trail.clear()
+	var a := trail_outcrops[1]
+	var b := trail_outcrops[2]
+	if not a.is_finite() or not b.is_finite():
+		return
+	var side := a.direction_to(b).orthogonal()
+	var anchors: Array[Vector2] = []
+	for item: Dictionary in CampaignLayout.objects() + OutpostLayout.objects() + LandmarkRegistry.landmarks():
+		var at: Vector2 = item.get("position", item.get("pos", Vector2.INF))
+		if at.distance_to(a.lerp(b, 0.5)) < a.distance_to(b) * 0.5 + 200.0:
+			anchors.append(at)
+	# 沿砾滩到石脊的小走廊，左右偏移寻找已经能走的干地，不改实际碰撞。
+	# 只向前搜索，最大偏移 224px；所有相邻采样也检查，不从墙角穿过。
+	var steps := maxi(1, ceili(a.distance_to(b) / 24.0))
+	var layers: Array[Dictionary] = [{0: {"cost": 0.0, "from": 0, "at": a}}]
+	for i in range(1, steps + 1):
+		var layer := {}
+		var center := a.lerp(b, float(i) / float(steps))
+		var offsets: Array[int] = []
+		if i == steps:
+			offsets.append(0)
+		else:
+			for k in range(-7, 8):
+				offsets.append(k)
+		for offset in offsets:
+			var at := center + side * float(offset * 32)
+			if not _trail_ground(at, side):
+				continue
+			var best := INF
+			var prior := 0
+			for previous in range(offset - 1, offset + 2):
+				if not layers[-1].has(previous):
+					continue
+				var parent: Dictionary = layers[-1][previous]
+				var old: Vector2 = parent.at
+				if not _trail_ground(old.lerp(at, 0.5), side):
+					continue
+				var cost: float = parent.cost + old.distance_to(at) + absf(offset) * 2.0
+				if cost < best:
+					best = cost
+					prior = previous
+			if is_finite(best):
+				layer[offset] = {"cost": best, "from": prior, "at": at}
+		if layer.is_empty():
+			return
+		layers.append(layer)
+	if not layers[-1].has(0):
+		return
+	var route := PackedVector2Array()
+	var k := 0
+	for i in range(layers.size() - 1, -1, -1):
+		var item: Dictionary = layers[i][k]
+		route.append(item.at)
+		k = item.from
+	route.reverse()
+	# 每个保留下来的点还须避开固定交互物件。遇到实物则留下自然间断。
+	for at in route:
+		var clear := true
+		for anchor in anchors:
+			if anchor.distance_to(at) < 104.0:
+				clear = false
+				break
+		if clear:
+			hunting_trail.append(at)
+
+
+func _trail_ground(at: Vector2, side: Vector2) -> bool:
+	if BiomeMap.region_id_at(at) != _region_id or ObstacleField.blocks(at, 34.0):
+		return false
+	for offset: float in [-28.0, 0.0, 28.0]:
+		if ObstacleField.liquid_kind_at(at + side * offset) != "":
+			return false
+	return true
+
+
 func _fits(p: Vector2, margin: float) -> bool:
 	return BiomeMap.region_id_at(p) == _region_id and not ObstacleField.blocks(p, margin) \
 		and ObstacleField.liquid_kind_at(p) == "" and not CampaignLayout.reserved_ground(p) \
@@ -95,6 +174,12 @@ func _clear_sight(from: Vector2, to: Vector2, walkable: bool) -> bool:
 func _ready() -> void:
 	add_to_group("npcs")
 	add_to_group("wild_den_overlook")
+	if not hunting_trail.is_empty():
+		var ground := Node2D.new()
+		ground.name = "OldHuntingTrail"
+		ground.z_index = -1
+		ground.draw.connect(func() -> void: _draw_hunting_trail(ground))
+		add_child(ground)
 	_sim.nest_changed.connect(func(region_id: String, species: String, _active: bool, _ransacked: bool) -> void:
 		if region_id == _region_id and species == SPECIES:
 			queue_redraw())
@@ -161,6 +246,29 @@ func _draw() -> void:
 		for i in 3:
 			var p := step * (13.0 + 8.0 * i)
 			draw_line(p - Vector2(4, 3), p + Vector2(5, 2), Color("957354"), 3)
+
+
+func _draw_hunting_trail(ground: Node2D) -> void:
+	var direction := trail_outcrops[1].direction_to(trail_outcrops[2])
+	var normal := direction.orthogonal()
+	# 连续但自然不齐的磨浅草皮，边缘浅薄，不画重复圆点。
+	for i in range(1, hunting_trail.size()):
+		var a := hunting_trail[i - 1] - position
+		var b := hunting_trail[i] - position
+		if a.distance_to(b) > 42.0:
+			continue # 固定场景物件在这段，勿在其上连接
+		for layer in 2:
+			var width_a := 18.0 + 4.0 * sin((i - 1) * 1.47) - layer * 6.0
+			var width_b := 18.0 + 4.0 * sin(i * 1.47) - layer * 6.0
+			var shift_a := normal * (3.0 * sin((i - 1) * 2.1))
+			var shift_b := normal * (3.0 * sin(i * 2.1))
+			var poly := PackedVector2Array([a + shift_a + normal * width_a, b + shift_b + normal * width_b,
+				b + shift_b - normal * width_b, a + shift_a - normal * width_a])
+			ground.draw_colored_polygon(poly, Color(0.72, 0.64, 0.40, 0.18 if layer == 0 else 0.13))
+		if i % 2 == 0:
+			for j in 3:
+				var offset := direction * (sin(i * 1.8 + j * 3.2) * 9.0) + normal * (cos(i * 2.3 + j * 1.5) * 12.0)
+				ground.draw_rect(Rect2(a + offset, Vector2(3.0 + (j % 2), 2.0)), Color(0.30, 0.34, 0.21, 0.37))
 
 
 func _draw_trail_outcrop(at: Vector2, shape: int) -> void:
