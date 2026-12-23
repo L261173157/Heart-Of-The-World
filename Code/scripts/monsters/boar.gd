@@ -26,6 +26,9 @@ func setup(p_inst: MonsterInstance) -> void:
 	# setup 已恢复血量；重建节点也应立即拥有低血行为与颜色。
 	_on_taken_damage(0.0, Vector2.INF)
 	_sync_avoidance_speed()
+	if inst.species.species_name == "青甲龟" and DisplayServer.get_name() != "headless" \
+			and get_node_or_null("QingjiaRig") == null:
+		add_child(load("res://scripts/main/hd2d/rig/qingjia_rig.gd").new())
 
 
 func _speed_mult() -> float:
