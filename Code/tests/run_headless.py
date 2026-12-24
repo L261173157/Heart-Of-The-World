@@ -22,7 +22,10 @@ CASES = {
     "actor_lifecycle_audit": (["res://tests/actor_lifecycle_audit_test.tscn", "--quit-after", "3000"], "=== ACTOR LIFECYCLE AUDIT PASS"),
     "ios_export_safety": ([str(PROJECT / "tests/run_ios_export_safety_test.py")], "=== IOS EXPORT SAFETY PASS ==="),
     "mobile_reading_audit": (["res://tests/mobile_reading_audit_test.tscn", "--quit-after", "20000"], "=== MOBILE READING AUDIT PASS"),
-    "hero_combat_timing": (["res://tests/hero_combat_timing_test.tscn", "--quit-after", "20000"], "=== HERO COMBAT TIMING PASS"),
+    # This fixture counts one physics/process pair as 1/60s. Without fixed-fps,
+    # a stalled process frame can consume several physics steps and invalidate
+    # the counted input/attack intervals (not a wall-clock performance test).
+    "hero_combat_timing": (["--fixed-fps", "60", "res://tests/hero_combat_timing_test.tscn", "--quit-after", "20000"], "=== HERO COMBAT TIMING PASS"),
     "common_combat": (["res://tests/common_combat_test.tscn", "--quit-after", "20000"], "=== COMMON COMBAT PASS"),
     "boss_moves": (["res://tests/boss_moves_test.tscn", "--quit-after", "20000"], "=== BOSS MOVES PASS"),
     "render_motion": (["res://tests/render_motion_test.tscn", "--quit-after", "10000"], "=== RENDER MOTION PASS"),

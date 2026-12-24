@@ -8,7 +8,13 @@ const MODEL_PATH := "res://assets/hd2d/live_compact/hero_compact_live.glb"
 const TERRAIN_IK := preload("res://scripts/main/hd2d/rig/courtyard_ik.gd")
 const RELIEF := preload("res://scripts/main/hd2d/courtyard_relief.gd")
 const CANVAS := Vector2i(128, 128)
-const SCALE_PX_PER_M := 25.0
+# 1.55m compact model: the native idle mask at 25 px/m was only 35px
+# tall against the original 84px hero. Use the same world conversion for
+# rendering, displacement-driven gait and courtyard foot IK.
+const SCALE_PX_PER_M := 55.0
+# The old 72px-wide blob includes the legacy sword/large cloth silhouette.
+# A 36px by 16px contact ellipse better fits the actual compact boots.
+const RIG_SHADOW_SCALE := Vector2(2.75, 3.0)
 const ORTHO_HEIGHT := 3.3
 const ANCHOR := Vector2(64, 102)
 const C := Transform3D(Basis(Vector3.RIGHT, Vector3(0, 0, -1), Vector3.UP), Vector3.ZERO)
@@ -36,6 +42,7 @@ var _output_visible := false
 var _poll := 0.25
 var elevation_px := 0.0
 var _attempted_selection := false
+var _old_shadow_scale := Vector2.ONE
 
 
 func _ready() -> void:
@@ -157,9 +164,13 @@ func _set_display(use_rig: bool) -> void:
 	player.visual.self_modulate.a = 0.0 if use_rig else 1.0
 	player._weapon_visual.render_blade = not use_rig
 	if use_rig:
+		if player._shadow != null:
+			_old_shadow_scale = player._shadow.shadow_scale
+			player._shadow.shadow_scale = RIG_SHADOW_SCALE
 		_reset_pose(player.facing)
 	elif player._shadow != null:
 		player._shadow.position.y = player._feet_y
+		player._shadow.shadow_scale = _old_shadow_scale
 
 
 func _reset_pose(direction: Vector2) -> void:
