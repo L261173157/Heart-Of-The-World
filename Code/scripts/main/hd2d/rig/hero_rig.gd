@@ -2,6 +2,7 @@
 ## CharacterBody2D, touch, hitboxes, trail VFX, authoritative facing and saves stay 2D.
 extends Node
 
+const DASH_GHOSTS := preload("res://scripts/main/hd2d/rig/hero_dash_ghosts.gd")
 const SOLVER := preload("res://scripts/main/hd2d/rig/live_motion_solver.gd")
 const FOREHAND := preload("res://scripts/main/hd2d/rig/forehand_motion_adapter.gd")
 const MODEL_PATH := "res://assets/hd2d/live_compact/hero_compact_live.glb"
@@ -127,6 +128,8 @@ func ensure_rig() -> bool:
 	output.hide()
 	player.add_child(output)
 	ready_to_render = true
+	# Warm the static texture cells on mode activation, not during the first dash.
+	DASH_GHOSTS.warm()
 	_reset_pose(player.facing)
 	return true
 
@@ -171,6 +174,15 @@ func _set_display(use_rig: bool) -> void:
 	elif player._shadow != null:
 		player._shadow.position.y = player._feet_y
 		player._shadow.shadow_scale = _old_shadow_scale
+
+
+# Called only by the original afterimage spawn point; choose the last actual
+# rendered heading and attack state, not the next requested direction.
+func dash_ghost_texture(elapsed: float) -> Texture2D:
+	if not _output_visible:
+		return null
+	var direction := Vector2(sin(_previous_heading), cos(_previous_heading))
+	return DASH_GHOSTS.frame_for(direction, elapsed, last_state == "attack", Player.AFTERIMAGE_INTERVAL)
 
 
 func _reset_pose(direction: Vector2) -> void:

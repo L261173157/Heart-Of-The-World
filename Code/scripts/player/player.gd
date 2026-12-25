@@ -1063,19 +1063,41 @@ func _spawn_dust(delta: float) -> void:
 	tween.chain().tween_callback(func() -> void: VfxPool.release(dust, "dust"))
 
 
-## 冲刺残影：复制当前动画帧快照，快速淡出（池化复用）
+## 冲刺残影：旧动画帧快照或实时骨骼的匹配预烘格，快速淡出（池化复用）
 func _spawn_afterimage() -> void:
+	var rig := get_node_or_null("LiveHeroRig")
+	var live := is_instance_valid(rig) and bool(rig._output_visible)
+	var texture: Texture2D
+	var source: Node2D = visual
+	if live:
+		texture = rig.dash_ghost_texture(DASH_TIME - _dash_timer)
+		# An invalid optional atlas must never resurrect the old, mismatched
+		# silhouette. The dash itself is unaffected.
+		if texture == null:
+			return
+		source = rig.output
+	else:
+		texture = visual.sprite_frames.get_frame_texture(visual.animation, visual.frame)
 	var ghost := VfxPool.take("afterimage") as Sprite2D
 	if ghost == null:
 		ghost = Sprite2D.new()
 		get_parent().add_child(ghost)
-	ghost.texture = visual.sprite_frames.get_frame_texture(visual.animation, visual.frame)
-	ghost.scale = visual.scale
-	ghost.flip_h = visual.flip_h
-	ghost.rotation = visual.rotation  # 冲刺前倾姿态带进残影
-	ghost.offset = visual.offset
-	ghost.material = null  # 池化残影不能继承旧去剑遮罩；新动作已是离线完整身体层
-	ghost.global_position = visual.global_position
+	if not ghost.is_in_group("player_afterimages"):
+		ghost.add_to_group("player_afterimages")
+	ghost.texture = texture
+	ghost.centered = true
+	ghost.region_enabled = false
+	ghost.hframes = 1
+	ghost.vframes = 1
+	ghost.frame = 0
+	ghost.scale = source.scale
+	ghost.flip_h = false if live else visual.flip_h
+	ghost.flip_v = false if live else visual.flip_v
+	ghost.rotation = source.rotation  # 2D 原画保留冲刺前倾；3D 朝向已烘入像素
+	ghost.offset = rig.output.offset if live else visual.offset
+	ghost.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if live else visual.texture_filter
+	ghost.material = null  # 池化残影不能继承旧去剑遮罩
+	ghost.global_position = source.global_position
 	ghost.modulate = Color(0.6, 0.8, 1.0, 0.45)
 	var tween := ghost.create_tween()
 	ghost.set_meta("vfx_tween", tween)
