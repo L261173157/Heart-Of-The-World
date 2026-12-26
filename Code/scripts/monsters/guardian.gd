@@ -87,6 +87,9 @@ func setup(p_inst: MonsterInstance) -> void:
 	if _boss_loop:
 		_ring.top_level = true
 		set_tint(_restore_tint())
+	if inst.species.species_name == "熔岩龟王" and DisplayServer.get_name() != "headless" \
+			and get_node_or_null("LavaKingRig") == null:
+		add_child(load("res://scripts/main/hd2d/rig/lavaking_rig.gd").new())
 
 
 ## 新阶段走模拟权威入口；同步存档不能复用阶段变化前的生态编码。
