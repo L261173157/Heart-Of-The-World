@@ -40,6 +40,9 @@ func _run() -> void:
 	add_child(hero)
 	rig=hero.get_node("LiveHeroRig")
 	await step(20)
+	var ready_deadline := Time.get_ticks_msec() + 10000
+	while is_instance_valid(rig) and not (rig.ready_to_render and rig.output.visible) and Time.get_ticks_msec() < ready_deadline:
+		await step(1)
 	if not is_instance_valid(rig) or not rig.ready_to_render or not rig.output.visible:
 		push_error("Live compact rig not rendered")
 		get_tree().quit(2);return

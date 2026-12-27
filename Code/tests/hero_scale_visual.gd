@@ -90,6 +90,9 @@ func _run() -> void:
 	snap("00-legacy")
 	GameState.settings["live_hero_rig"]=true
 	await frames(20)
+	var ready_deadline := Time.get_ticks_msec() + 10000
+	while is_instance_valid(rig) and not (rig.ready_to_render and rig.output.visible) and Time.get_ticks_msec() < ready_deadline:
+		await frames(1)
 	if not check(rig.ready_to_render and rig.output.visible and hero.visual.self_modulate.a==0.0,"从真实设置开启骨骼"):
 		finish();return
 	snap("01-live")
@@ -211,6 +214,9 @@ func courtyard() -> void:
 		if not world._teleporting and world._room_context==ObstacleField.COURTYARD_INDEX: break
 		await frames(1)
 	await frames(16)
+	var ready_deadline := Time.get_ticks_msec() + 10000
+	while is_instance_valid(rig) and not (rig.ready_to_render and rig.output.visible) and Time.get_ticks_msec() < ready_deadline:
+		await frames(1)
 	print("COURTYARD context=%d rig=%s display=%s pos=%s" % [world._room_context, rig.ready_to_render, rig.output.visible if rig.ready_to_render else false, hero.global_position-center])
 	if not check(rig.ready_to_render and rig.output.visible and world._room_context==ObstacleField.COURTYARD_INDEX,"正式庭院与实时模型已装配"):
 		return

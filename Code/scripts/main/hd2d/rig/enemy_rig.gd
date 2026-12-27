@@ -6,6 +6,9 @@ const MAX_ACTIVE := 4
 static var active_count := 0
 static var _holders: Array[Node] = []
 static var _sources: Dictionary = {}
+static var _candidates: Array[Node] = []
+static var _last_admission_frame := -1
+const IDLE_DRAW_INTERVAL := 1.0 / 20.0
 
 var model_path: String
 var canvas: Vector2i
@@ -34,11 +37,16 @@ var _failed := false
 var _old_alpha := 1.0
 var _old_shadow_pos := Vector2.ZERO
 var _displayed := false
+var _wanted_slot := false
+var _idle_draw_elapsed := 1.0
+var _last_draw_pose := &""
+var idle_draws := 0
 
 
 func _ready() -> void:
 	monster = get_parent() as MonsterBase
 	process_priority = 80
+	_candidates.append(self)
 	# 已死亡个体流式重建时直接取终姿，不重新演死亡。
 	if monster.inst != null and not monster.inst.is_alive:
 		_death_seen = true
@@ -55,24 +63,36 @@ func _process(delta: float) -> void:
 	_poll += delta
 	if _poll >= 0.20:
 		_poll = 0.0
-		var wanted := bool(GameState.settings.get("live_hero_rig", false))
-		var vp := monster.get_viewport()
-		var screen := vp.get_visible_rect().grow(128.0 if _has_slot else 28.0)
-		var on_screen := monster.is_visible_in_tree() and screen.has_point(vp.canvas_transform * monster.global_position)
-		if not wanted or not on_screen:
+		_wanted_slot = _screen_wanted()
+		if not _wanted_slot:
 			_release()
-		elif not _has_slot and not _failed and _admit():
-			_failed = not _acquire()
+	if not _has_slot and _wanted_slot and not _failed and _admit():
+		_failed = not _acquire()
 	if not _has_slot:
 		return
-	if _settle_frames < 2:
+	if _settle_frames >= 2:
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	elif _displayed and pose_name == &"idle" and _warm_frames <= 0:
+		# Stationary non-dangerous idle poses do not need a 60 Hz 3D draw.
+		# Leave the previous texture visible between reads of the same clock.
+		_idle_draw_elapsed += delta
+		if _idle_draw_elapsed >= IDLE_DRAW_INTERVAL or _last_draw_pose != pose_name:
+			_idle_draw_elapsed = fposmod(_idle_draw_elapsed, IDLE_DRAW_INTERVAL)
+			_apply_pose()
+			_last_draw_pose = pose_name
+			viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+			idle_draws += 1
+		else:
+			viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_apply_pose()
+		_last_draw_pose = pose_name
+		_idle_draw_elapsed = IDLE_DRAW_INTERVAL
 		if pose_name == &"die" and pose_fraction >= 1.0:
 			_settle_frames += 1
 		else:
 			_settle_frames = 0
-	else:
-		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_align_output()
 	if _warm_frames > 0:
 		_warm_frames -= 1
@@ -131,18 +151,38 @@ func _priority() -> int:
 	return 50 if monster.inst.species.is_boss else 10
 
 
+func _screen_wanted() -> bool:
+	if not is_instance_valid(monster) or monster.inst == null or not is_processing():
+		return false
+	if not bool(GameState.settings.get("live_hero_rig", false)):
+		return false
+	var vp := monster.get_viewport()
+	var screen := vp.get_visible_rect().grow(128.0 if _has_slot else 28.0)
+	return monster.is_visible_in_tree() and screen.has_point(vp.canvas_transform * monster.global_position)
+
+
 func _admit() -> bool:
-	if active_count < MAX_ACTIVE:
-		return true
+	if _last_admission_frame == Engine.get_process_frames() or not _screen_wanted():
+		return false
 	var victim: Node
 	var lowest := _priority()
-	for holder in _holders:
-		if is_instance_valid(holder) and holder._priority() < lowest:
-			victim = holder
-			lowest = holder._priority()
-	if victim == null:
-		return false
-	victim._release()
+	if active_count >= MAX_ACTIVE:
+		for holder in _holders:
+			if is_instance_valid(holder) and holder._priority() < lowest:
+				victim = holder
+				lowest = holder._priority()
+		if victim == null:
+			return false
+	# Decide before instantiating. A newly arrived Boss wins over the first
+	# ordinary candidates even if their _process callbacks run earlier.
+	for candidate in _candidates:
+		if not is_instance_valid(candidate) or candidate == self or candidate._has_slot or candidate._failed:
+			continue
+		if candidate._priority() > _priority() and candidate._screen_wanted():
+			return false
+	if victim != null:
+		victim._release()
+	_last_admission_frame = Engine.get_process_frames()
 	return active_count < MAX_ACTIVE
 
 
@@ -204,6 +244,8 @@ func _acquire() -> bool:
 	active_count += 1
 	_holders.append(self)
 	_settle_frames = 0
+	_last_draw_pose = &""
+	_idle_draw_elapsed = IDLE_DRAW_INTERVAL
 	_warm_frames = 2
 	_apply_pose()
 	_align_output()
@@ -261,4 +303,5 @@ func _release() -> void:
 
 
 func _exit_tree() -> void:
+	_candidates.erase(self)
 	_release()

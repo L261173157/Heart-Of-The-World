@@ -139,7 +139,8 @@ CASES = {
     "warrior_motion_assets": (["-s", "tools/generate_warrior_motion.gd", "--", "--check"], "=== WARRIOR MOTION ASSETS PASS ==="),
     "guard_counter": (["res://tests/guard_counter_test.tscn", "--quit-after", "20000"], "=== GUARD COUNTER PASS"),
     "guard_controls": (["res://tests/guard_controls_test.tscn", "--quit-after", "20000"], "=== GUARD CONTROLS PASS"),
-    "hero_slash_motion": (["res://tests/hero_slash_motion_test.tscn", "--quit-after", "10000"], "=== HERO SLASH MOTION PASS"),
+    # Counts physics/process pairs as 60 Hz steps, like hero_combat_timing.
+    "hero_slash_motion": (["--fixed-fps", "60", "res://tests/hero_slash_motion_test.tscn", "--quit-after", "10000"], "=== HERO SLASH MOTION PASS"),
     "directional_attack": (["res://tests/directional_attack_test.tscn", "--quit-after", "10000"], "=== DIRECTIONAL ATTACK PASS"),
     "weapon_effects": (["res://tests/weapon_effects_test.tscn", "--quit-after", "10000"], "=== WEAPON EFFECTS PASS"),
     "terrain_coherence": (["-s", "tests/terrain_coherence_test.gd"], "=== TERRAIN COHERENCE PASS"),

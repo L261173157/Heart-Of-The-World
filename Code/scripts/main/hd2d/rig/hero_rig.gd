@@ -4,7 +4,7 @@ extends Node
 
 const DASH_GHOSTS := preload("res://scripts/main/hd2d/rig/hero_dash_ghosts.gd")
 const SOLVER := preload("res://scripts/main/hd2d/rig/live_motion_solver.gd")
-const FOREHAND := preload("res://scripts/main/hd2d/rig/forehand_motion_adapter.gd")
+const PREPARE := preload("res://scripts/main/hd2d/rig/hero_motion_prepare.gd")
 const MODEL_PATH := "res://assets/hd2d/live_compact/hero_compact_live.glb"
 const TERRAIN_IK := preload("res://scripts/main/hd2d/rig/courtyard_ik.gd")
 const RELIEF := preload("res://scripts/main/hd2d/courtyard_relief.gd")
@@ -44,6 +44,18 @@ var _poll := 0.25
 var elevation_px := 0.0
 var _attempted_selection := false
 var _old_shadow_scale := Vector2.ONE
+var _motion_thread: Thread
+var _motion_job: RefCounted
+var _motion_data: Dictionary = {}
+var _motion_done := false
+static var _source_requested := false
+static var _async_source: PackedScene
+var _prepare_failed := false
+var _warming := false
+var _warm_draws := 0
+var _stable_idle_ticks := 0
+var _idle_since_draw := -1
+var skipped_idle_poses := 0
 
 
 func _ready() -> void:
@@ -53,17 +65,22 @@ func _ready() -> void:
 	_previous_teleport = player.teleport_serial
 
 
-func ensure_rig() -> bool:
+# Synchronous explicit entry for offline tools and validation; gameplay uses
+# non-blocking preparation below, and never waits on an unfinished worker.
+func ensure_rig(prepared: Dictionary = {}, source: PackedScene = null) -> bool:
 	if ready_to_render:
 		return true
-	var source := load(MODEL_PATH) as PackedScene
+	if source == null:
+		source = load(MODEL_PATH) as PackedScene
 	if source == null:
 		return false
 	_bone_names.clear()
 	_parents.clear()
-	solver = SOLVER.new()
-	if not solver.initialize():
+	var data := prepared if not prepared.is_empty() else PREPARE.new().prepare() as Dictionary
+	if data.is_empty():
 		return false
+	solver = data["solver"]
+	forehand = data["forehand"]
 	model = source.instantiate() as Node3D
 	if model == null:
 		return false
@@ -79,8 +96,7 @@ func ensure_rig() -> bool:
 			return false
 		_bone_names.append(bone)
 		_parents.append(skeleton.get_bone_parent(i))
-	forehand = FOREHAND.new()
-	if not forehand.initialize(solver.manifest) or not bool(forehand.remount_model(model).get("pass", false)):
+	if not bool(forehand.remount_model(model).get("pass", false)):
 		model.free()
 		return false
 
@@ -134,26 +150,113 @@ func ensure_rig() -> bool:
 	return true
 
 
+func _start_preparation() -> void:
+	if _motion_done or _motion_thread != null or _prepare_failed:
+		return
+	_motion_job = PREPARE.new()
+	_motion_thread = Thread.new()
+	if _motion_thread.start(Callable(_motion_job, "prepare"), Thread.PRIORITY_LOW) != OK:
+		_motion_thread = null
+		_motion_job = null
+		_prepare_failed = true
+		return
+	# The imported model is requested independently; only fetch when loaded.
+	if _async_source == null and not _source_requested:
+		var err := ResourceLoader.load_threaded_request(MODEL_PATH)
+		if err == OK:
+			_source_requested = true
+		else:
+			_prepare_failed = true
+
+
+func _collect_preparation() -> void:
+	if _motion_thread != null and not _motion_thread.is_alive():
+		_motion_data = _motion_thread.wait_to_finish()
+		_motion_thread = null
+		_motion_job = null
+		_motion_done = true
+		if _motion_data.is_empty():
+			_prepare_failed = true
+	if _source_requested:
+		var status := ResourceLoader.load_threaded_get_status(MODEL_PATH)
+		if status == ResourceLoader.THREAD_LOAD_LOADED:
+			_async_source = ResourceLoader.load_threaded_get(MODEL_PATH) as PackedScene
+			_source_requested = false
+			if _async_source == null:
+				_prepare_failed = true
+		elif status in [ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE]:
+			_source_requested = false
+			_prepare_failed = true
+
+
+func _exit_tree() -> void:
+	_cancel_warm()
+	# Do not destroy an active thread or its bound RefCounted. No SceneTree
+	# access happens on this worker, so joining cannot deadlock on the tree.
+	if _motion_thread != null:
+		_motion_thread.wait_to_finish()
+		_motion_thread = null
+		_motion_job = null
+
+
 func _physics_process(delta: float) -> void:
-	# Do not open a GPU viewport in ordinary headless gameplay regressions.
 	if DisplayServer.get_name() == "headless":
 		return
-	_poll += delta
-	if _poll >= 0.20:
-		_poll = 0.0
-		var wanted := bool(GameState.settings.get("live_hero_rig", false))
-		if wanted and not _attempted_selection:
+	var wanted := bool(GameState.settings.get("live_hero_rig", false))
+	_collect_preparation()
+	if wanted and not _attempted_selection:
+		if ready_to_render:
 			_attempted_selection = true
-			_selected = ensure_rig()
-			if _selected:
-				_reset_pose(player.facing)
-		elif not wanted:
-			_selected = false
-			_attempted_selection = false
-	_set_display(_selected and player.visible and not player._is_dead)
-	if not _output_visible:
+			_selected = true
+		elif not _prepare_failed:
+			_start_preparation()
+			if _motion_done and _async_source != null:
+				_attempted_selection = true
+				_selected = ensure_rig(_motion_data, _async_source)
+				_motion_data = {}
+		else:
+			_attempted_selection = true
+	elif not wanted:
+		_selected = false
+		_attempted_selection = false
+	var display_wanted := _selected and player.visible and not player._is_dead
+	if not display_wanted:
+		_cancel_warm()
+		_set_display(false)
 		return
+	if not _output_visible:
+		if not _warming:
+			_begin_warm()
+		if _warm_draws < 2:
+			tick_pose(delta)
+			return
+		_cancel_warm(false)
+		_set_display(true)
 	tick_pose(delta)
+
+
+func _begin_warm() -> void:
+	_warming = true
+	_warm_draws = 0
+	_stable_idle_ticks = 0
+	_reset_pose(player.facing)
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	RenderingServer.frame_post_draw.connect(_on_warm_draw)
+
+
+func _on_warm_draw() -> void:
+	_warm_draws += 1
+
+
+func _cancel_warm(disable_view: bool = true) -> void:
+	if not _warming:
+		return
+	_warming = false
+	_warm_draws = 0
+	if RenderingServer.frame_post_draw.is_connected(_on_warm_draw):
+		RenderingServer.frame_post_draw.disconnect(_on_warm_draw)
+	if disable_view and is_instance_valid(viewport):
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _set_display(use_rig: bool) -> void:
@@ -162,15 +265,14 @@ func _set_display(use_rig: bool) -> void:
 	_output_visible = use_rig
 	output.visible = use_rig
 	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS if use_rig else SubViewport.UPDATE_DISABLED
-	# Keep source sprites animated for legacy hand/pivot math. Suppress pixels only;
-	# this never touches DirectionalWeapon.active, collision shapes, or skill effects.
+	# Keep source sprites animated for legacy hand/pivot math. Suppress pixels only
+	# after the hidden subviewport has actually completed two draws.
 	player.visual.self_modulate.a = 0.0 if use_rig else 1.0
 	player._weapon_visual.render_blade = not use_rig
 	if use_rig:
 		if player._shadow != null:
 			_old_shadow_scale = player._shadow.shadow_scale
 			player._shadow.shadow_scale = RIG_SHADOW_SCALE
-		_reset_pose(player.facing)
 	elif player._shadow != null:
 		player._shadow.position.y = player._feet_y
 		player._shadow.shadow_scale = _old_shadow_scale
@@ -186,6 +288,7 @@ func dash_ghost_texture(elapsed: float) -> Texture2D:
 
 
 func _reset_pose(direction: Vector2) -> void:
+	_stable_idle_ticks = 0
 	_previous_position = player.global_position
 	_previous_teleport = player.teleport_serial
 	_previous_heading = _heading(direction)
@@ -203,6 +306,7 @@ func tick_pose(delta: float) -> void:
 	var now := player.global_position
 	var displacement := now - _previous_position
 	if _previous_teleport != player.teleport_serial or displacement.length_squared() > 96.0 * 96.0:
+		viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 		_reset_pose(player.facing)
 		return
 	_previous_position = now
@@ -231,6 +335,27 @@ func tick_pose(delta: float) -> void:
 	# Headings rotate real bones; never horizontally flip sword and shield.
 	var target := _heading(direction)
 	var yaw := target if state == "attack" or state == "guard" else rotate_toward(_previous_heading, target, delta * 18.0)
+	# An unchanged and fully settled ready pose has no time-varying source.
+	# Keep its already rendered pixels; active movement, heading changes and
+	# every combat/return clock still update immediately at the original rate.
+	var settled: bool = state == "idle" and last_state == "idle" and displacement.is_zero_approx() \
+		and is_equal_approx(yaw, _previous_heading) and solver.mode == "ready" \
+		and solver._bank.is_empty() and not solver._moving and solver.guard_progress <= 0.0 \
+		and solver._recovery_age < 0.0 and solver._upper_return_age < 0.0 \
+		and absf(solver._pelvis_velocity_z) < 0.00001 and forehand._previous_state == "idle" \
+		and forehand._previous_family == "carry" and not forehand._exit_active \
+		and not forehand._upper_exit_active and forehand._transition_age >= forehand._transition_duration
+	if settled and _stable_idle_ticks == 0:
+		_idle_since_draw = Engine.get_frames_drawn()
+	_stable_idle_ticks = _stable_idle_ticks + 1 if settled else 0
+	# Physics catch-up may consume several ticks before an actual rendered frame.
+	# Never freeze until the settled pose has had a chance to be drawn.
+	if _stable_idle_ticks >= 3 and Engine.get_frames_drawn() > _idle_since_draw and not _warming:
+		viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		skipped_idle_poses += 1
+		_align_output(delta)
+		return
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	_previous_heading = yaw
 	var stride_delta := displacement
 	if state == "dash" or state == "hurt":

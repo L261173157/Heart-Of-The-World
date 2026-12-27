@@ -99,6 +99,9 @@ func _run() -> void:
 		start=WorldConfig.spawn_pos()
 	rig=hero.get_node("LiveHeroRig")
 	await step(20)
+	var ready_deadline := Time.get_ticks_msec() + 10000
+	while is_instance_valid(rig) and not (rig.ready_to_render and rig.output.visible) and Time.get_ticks_msec() < ready_deadline:
+		await step(1)
 	if not check(rig.ready_to_render and rig.output.visible and GHOSTS.warm(),"真实实时角色与48个静态残影格"):
 		finish();return
 	var atlas:Texture2D=GHOSTS._cells[0].atlas
