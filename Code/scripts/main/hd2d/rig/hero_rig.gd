@@ -44,8 +44,6 @@ var _poll := 0.25
 var elevation_px := 0.0
 var _attempted_selection := false
 var _old_shadow_scale := Vector2.ONE
-var _motion_thread: Thread
-var _motion_job: RefCounted
 var _motion_data: Dictionary = {}
 var _motion_done := false
 static var _source_requested := false
@@ -151,13 +149,10 @@ func ensure_rig(prepared: Dictionary = {}, source: PackedScene = null) -> bool:
 
 
 func _start_preparation() -> void:
-	if _motion_done or _motion_thread != null or _prepare_failed:
+	if _motion_done or _prepare_failed:
 		return
-	_motion_job = PREPARE.new()
-	_motion_thread = Thread.new()
-	if _motion_thread.start(Callable(_motion_job, "prepare"), Thread.PRIORITY_LOW) != OK:
-		_motion_thread = null
-		_motion_job = null
+	HeroMotionPreparation.request()
+	if HeroMotionPreparation.failed:
 		_prepare_failed = true
 		return
 	# The imported model is requested independently; only fetch when loaded.
@@ -170,13 +165,6 @@ func _start_preparation() -> void:
 
 
 func _collect_preparation() -> void:
-	if _motion_thread != null and not _motion_thread.is_alive():
-		_motion_data = _motion_thread.wait_to_finish()
-		_motion_thread = null
-		_motion_job = null
-		_motion_done = true
-		if _motion_data.is_empty():
-			_prepare_failed = true
 	if _source_requested:
 		var status := ResourceLoader.load_threaded_get_status(MODEL_PATH)
 		if status == ResourceLoader.THREAD_LOAD_LOADED:
@@ -191,12 +179,6 @@ func _collect_preparation() -> void:
 
 func _exit_tree() -> void:
 	_cancel_warm()
-	# Do not destroy an active thread or its bound RefCounted. No SceneTree
-	# access happens on this worker, so joining cannot deadlock on the tree.
-	if _motion_thread != null:
-		_motion_thread.wait_to_finish()
-		_motion_thread = null
-		_motion_job = null
 
 
 func _physics_process(delta: float) -> void:
@@ -209,7 +191,13 @@ func _physics_process(delta: float) -> void:
 			_attempted_selection = true
 			_selected = true
 		elif not _prepare_failed:
-			_start_preparation()
+			# Claim only when the model can be assembled, so a scene that exits
+			# while resource loading does not discard a ready motion instance.
+			if _async_source != null and not _motion_done:
+				_motion_data = HeroMotionPreparation.take_ready()
+				_motion_done = not _motion_data.is_empty()
+			if not _motion_done:
+				_start_preparation()
 			if _motion_done and _async_source != null:
 				_attempted_selection = true
 				_selected = ensure_rig(_motion_data, _async_source)

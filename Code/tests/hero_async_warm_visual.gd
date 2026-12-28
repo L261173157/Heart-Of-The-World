@@ -54,7 +54,7 @@ func _run()->void:
 		var now:=Time.get_ticks_usec()
 		if hero.global_position.distance_to(start)>3.0 and _first_control_ms<0.0:
 			_first_control_ms=(now-begin)/1000.0
-		if rig._motion_thread!=null or rig._warming:saw_pending=true
+		if HeroMotionPreparation.is_preparing() or rig._warming:saw_pending=true
 		if rig.ready_to_render and rig._output_visible:
 			_first_3d_ms=(now-begin)/1000.0
 			var rect:Rect2i=rig.viewport.get_texture().get_image().get_used_rect()

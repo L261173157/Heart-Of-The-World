@@ -26,6 +26,7 @@ GameState="*res://autoload/game_state.gd"
 TouchInput="*res://autoload/touch_input.gd"
 WorldSim="*res://autoload/world_sim.gd"
 SfxManager="*res://autoload/sfx_manager.gd"
+HeroMotionPreparation="*res://autoload/hero_motion_preparation.gd"
 
 [display]
 
