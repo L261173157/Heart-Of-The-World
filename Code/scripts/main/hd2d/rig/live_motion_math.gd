@@ -16,6 +16,11 @@ var contact: Array = []
 var floor_geometry: Array = []
 var full_geometry: Array = []
 var _contact_cache: Dictionary = {}
+# Immutable packed inputs. Preserve every skinned vertex and original term
+# ordering; prepare once off the gameplay thread with the motion model.
+var _height_contact: Array = []
+var _height_floor: Array = []
+var _height_full: Array = []
 
 static func vec(a) -> Vector3:
 	return Vector3(float(a[0]), float(a[1]), float(a[2]))
@@ -50,6 +55,9 @@ func initialize(data: Dictionary) -> void:
 	floor_geometry = _geometry(data.get("floor_boot_vertices", []))
 	if floor_geometry.is_empty():
 		floor_geometry = full_geometry
+	_height_contact = _pack_height_geometry(contact)
+	_height_full = _pack_height_geometry(full_geometry)
+	_height_floor = _pack_height_geometry(floor_geometry)
 
 func _geometry(records: Array) -> Array:
 	var out: Array = []
@@ -59,6 +67,30 @@ func _geometry(records: Array) -> Array:
 			terms.append([t.bone, float(t.weight), vec(t.bone_local_point)])
 		out.append([r.side, terms])
 	return out
+
+# Convert string/dictionary lookups per weighted vertex into compact indices.
+# We retain float64 weights and the original Vector3 points (same precision
+# as _geometry) and do not eliminate or approximate any geometry.
+func _pack_height_geometry(geometry: Array) -> Array:
+	var names := PackedStringArray()
+	var lookup := {}
+	var ends := PackedInt32Array()
+	var sides := PackedByteArray()
+	var bones := PackedInt32Array()
+	var weights := PackedFloat64Array()
+	var points := PackedVector3Array()
+	for record in geometry:
+		for term in record[1]:
+			var name: String = term[0]
+			if not lookup.has(name):
+				lookup[name] = names.size()
+				names.append(name)
+			bones.append(lookup[name])
+			weights.append(term[1])
+			points.append(term[2])
+		ends.append(bones.size())
+		sides.append(0 if record[0] == "l" else 1)
+	return [names, ends, sides, bones, weights, points]
 
 func is_descendant(n: String, ancestor: String) -> bool:
 	var p = parents[n]
@@ -116,18 +148,46 @@ func rebuild(rotations: Dictionary, anchors: Dictionary) -> Dictionary:
 	return out
 
 func heights(pose: Dictionary, use_contact: bool = false, use_full: bool = false) -> Dictionary:
-	var values = {"l": INF, "r": INF}
-	var geometry: Array = contact if use_contact else (full_geometry if use_full else floor_geometry)
-	for record in geometry:
+	var geometry: Array = _height_contact if use_contact else (_height_full if use_full else _height_floor)
+	if geometry.is_empty():
+		return {"l": INF, "r": INF}
+	var names: PackedStringArray = geometry[0]
+	var ends: PackedInt32Array = geometry[1]
+	var sides: PackedByteArray = geometry[2]
+	var bones: PackedInt32Array = geometry[3]
+	var weights: PackedFloat64Array = geometry[4]
+	var points: PackedVector3Array = geometry[5]
+	# Only 4–11 distinct bones drive the thousands of weighted terms. Extract
+	# each vertical row once. No transform/intermediate Vector3 is built per
+	# vertex, and the old double scalar summation order is unchanged.
+	var rows := PackedVector4Array()
+	var present := PackedByteArray()
+	rows.resize(names.size())
+	present.resize(names.size())
+	for i in names.size():
+		if pose.has(names[i]):
+			var m: Transform3D = pose[names[i]]
+			rows[i] = Vector4(m.basis.x.z, m.basis.y.z, m.basis.z.z, m.origin.z)
+			present[i] = 1
+	var left: float = INF
+	var right: float = INF
+	var start := 0
+	for v in ends.size():
 		var z: float = 0.0
-		for term in record[1]:
-			if not pose.has(term[0]):
+		var end: int = ends[v]
+		for k in range(start, end):
+			var bone: int = bones[k]
+			if present[bone] == 0:
 				continue
-			var m: Transform3D = pose[term[0]]
-			var p: Vector3 = term[2]
-			z += float(term[1])*(m.basis.x.z*p.x+m.basis.y.z*p.y+m.basis.z.z*p.z+m.origin.z)
-		values[record[0]] = minf(values[record[0]], z)
-	return values
+			var row: Vector4 = rows[bone]
+			var p: Vector3 = points[k]
+			z += weights[k] * (row.x*p.x + row.y*p.y + row.z*p.z + row.w)
+		if sides[v] == 0:
+			left = minf(left, z)
+		else:
+			right = minf(right, z)
+		start = end
+	return {"l": left, "r": right}
 
 func loaded(pose: Dictionary, tolerance: float = 0.003) -> Array:
 	var floor_z = heights(pose)
