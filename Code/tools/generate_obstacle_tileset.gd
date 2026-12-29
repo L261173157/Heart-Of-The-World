@@ -16,6 +16,7 @@ const NAV_TRES := "res://data/nav_tileset.tres"
 const CELL := 32
 ## 图集画布与逻辑格解耦：大树不再被裁成一格，脚点仍是逻辑格中心。
 const ART_CELL := 160
+const FORTRESS_ART := preload("res://scripts/main/hd2d/fortress_art.gd")
 ## kind 顺序 = 图集格序（col=i%3, row=i/3）；water 为透明深水阻挡瓦（第 4 行，
 ## 地面已画水只补碰撞，不留遮挡不留贴图）；castle 为城塞墙（美术 v6 Boss 地牢）
 const KINDS := ["tree", "big_tree", "pine", "deadtree", "rock", "boulder",
@@ -151,6 +152,7 @@ func _build_obstacle_tileset(atlas: Image) -> TileSet:
 			alternate.set_custom_data("kind", kind)
 			alternate.set_occluder(0, occ)
 	_add_rootbeds(ts)
+	_add_fortress_masonry(ts)
 	return ts
 
 
@@ -188,6 +190,36 @@ func _add_rootbeds(ts: TileSet) -> void:
 		var occ := OccluderPolygon2D.new()
 		occ.polygon = PackedVector2Array([Vector2(-8,-8),Vector2(8,-8),Vector2(8,8),Vector2(-8,8)])
 		td.set_occluder(0, occ)
+
+
+## Separate terrain-specific original masonry atlas. Same collision/occluder
+## contract, y-sort origin and ground footprint as the legacy castle tile.
+func _add_fortress_masonry(ts: TileSet) -> void:
+	var size: int = FORTRESS_ART.TILE_REGION
+	var atlas := Image.create(size * FORTRESS_ART.VARIANTS, size * 2, false, Image.FORMAT_RGBA8)
+	for y in 2:
+		for x in FORTRESS_ART.VARIANTS:
+			var art: Image = FORTRESS_ART.tile(y == 1, x)
+			atlas.blit_rect(art, Rect2i(Vector2i.ZERO, art.get_size()), Vector2i(x*size+(size-art.get_width())/2, y*size+size-art.get_height()))
+	var src := TileSetAtlasSource.new()
+	src.texture = _portable_texture(atlas)
+	src.texture_region_size = Vector2i(size,size)
+	ts.add_source(src,2)
+	var r:float = float(ObstacleField.KIND_INFO["castle"]["r"])
+	for y in 2:
+		for x in FORTRESS_ART.VARIANTS:
+			var coord:=Vector2i(x,y)
+			src.create_tile(coord)
+			var td:=src.get_tile_data(coord,0)
+			td.texture_origin=Vector2i(0,size/2-roundi(r*0.6))
+			td.y_sort_origin=0
+			td.set_custom_data("kind","castle")
+			td.set_collision_polygons_count(0,1)
+			td.set_collision_polygon_points(0,0,_octagon(r))
+			var occ:=OccluderPolygon2D.new()
+			var os:=r*0.85
+			occ.polygon=PackedVector2Array([Vector2(-os,-os),Vector2(os,-os),Vector2(os,os),Vector2(-os,os)])
+			td.set_occluder(0,occ)
 
 
 ## 导航专用 TileSet：一张透明可走瓦片带整格导航多边形。

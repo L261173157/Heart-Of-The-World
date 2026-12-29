@@ -787,15 +787,46 @@ func _setup_fortress_relief() -> void:
 		courtyard.add_to_group("hd2d_fortress_ground")
 		courtyard.material = DEPTH_ART.ground_material()
 		add_child(courtyard)
-		var tone := Color("5c4c56") if site["terrain"] == "lava" else Color("607280")
+		var lava: bool = site["terrain"] == "lava"
+		var tone := Color("63515b") if lava else Color("596b7c")
+		# The former small rectangular print left most of the actual courtyard
+		# as naked ground. Layer irregular pavers, an inner border and an
+		# approach strip on the real dry interior, not outside the obstacle grid.
 		courtyard.draw.connect(func() -> void:
-			courtyard.draw_rect(Rect2(-132, -76, 264, 154), Color(tone, 0.58))
-			for y: int in range(-72, 78, 16):
-				for x: int in range(-128 + posmod(y, 32) / 2, 120, 24):
-					var stone := tone.lightened(float(posmod(x - y, 7)) * 0.028)
-					courtyard.draw_rect(Rect2(x, y, 21, 13), Color(stone, 0.69))
-					courtyard.draw_rect(Rect2(x + 1, y, 19, 1), Color(stone.lightened(0.3), 0.68))
-			courtyard.draw_arc(Vector2.ZERO, 61, 0.0, TAU, 32, Color(tone.lightened(0.28), 0.55), 3.0))
+			courtyard.draw_rect(Rect2(-160, -96, 320, 192), Color(tone.darkened(0.25), 0.86))
+			for y: int in range(-92, 93, 20):
+				for x: int in range(-158 + posmod(y, 40) / 2, 158, 28):
+					var w:=mini(25,158-x)
+					if w<4:continue
+					var stone:=tone.lightened(float(posmod(x*3-y*7,11))*0.019)
+					courtyard.draw_rect(Rect2(x,y,w,17),stone)
+					courtyard.draw_rect(Rect2(x+1,y+1,w-2,2),Color(stone.lightened(.34),.8))
+					courtyard.draw_rect(Rect2(x+1,y+15,w-2,2),stone.darkened(.25))
+					if posmod(x+y,5)==0 and w>12:
+						courtyard.draw_polyline(PackedVector2Array([Vector2(x+4,y+4),Vector2(x+9,y+8),Vector2(x+7,y+13)]),stone.darkened(.29),1.0)
+			# Original ring: a worn engraved stone medallion, not a marker.
+			var metal:=Color("a67b53") if lava else Color("a4b1bc")
+			courtyard.draw_arc(Vector2.ZERO,66,0.0,TAU,48,Color(metal,.55),3.0)
+			courtyard.draw_arc(Vector2.ZERO,61,0.0,TAU,48,Color(tone.darkened(.5),.8),2.0)
+			for i in 8:
+				var d:=Vector2.from_angle(float(i)*TAU/8.0)
+				courtyard.draw_line(d*54,d*65,Color(metal,.42),2.0)
+			# Actual center gate remains open. Threshold pavers use only dry
+			# walkable samples of the authoritative gate and inner courtyard.
+			for yy in range(96,145,16):
+				for xx in [-40,-12,16]:
+					var p:=Vector2(xx+12,yy+6)
+					if ObstacleField.liquid_kind_at(courtyard.position+p)!="" or ObstacleField.blocks(courtyard.position+p,4.0):continue
+					courtyard.draw_rect(Rect2(xx,yy,24,12),tone.lightened(.17))
+					courtyard.draw_line(Vector2(xx+1,yy+1),Vector2(xx+23,yy+1),metal.darkened(.23),1.0)
+			# Project the actual northern/eastern/western and split southern
+			# wall runs onto adjacent ground. No solid wall in the gate.
+			var cast:=Color(0.12,0.15,0.25,0.28)
+			for run in [[Vector2(-208,-117),Vector2(208,-117)], [Vector2(-192,-124),Vector2(-192,136)], [Vector2(192,-124),Vector2(192,136)], [Vector2(-208,139),Vector2(-48,139)], [Vector2(48,139),Vector2(208,139)]]:
+				var p0:Vector2=run[0]
+				var p1:Vector2=run[1]
+				var shift:=Vector2(25,25) if p0.y==p1.y else Vector2(25,11)
+				courtyard.draw_colored_polygon(PackedVector2Array([p0,p1,p1+shift,p0+shift]),cast))
 
 
 func _refresh_chest_state(chest: DungeonChest, patch_id: String, boss_name: String) -> void:

@@ -6,6 +6,21 @@ extends RefCounted
 
 static func appearance(cell: Vector2i, kind: String) -> Dictionary:
 	var hash_value := _cell_hash(cell)
+	if kind == "castle":
+		# Only the two original dungeon walls use these distinct tiles; dynamic
+		# campaign castle cells keep their established appearance.
+		for site: Dictionary in ObstacleField.dungeons():
+			var center:=Vector2i((Vector2(site["center"])/float(ObstacleField.CELL)).floor())
+			var offset:=cell-center
+			var half:=ObstacleField.DUNGEON_HALF
+			if abs(offset.x)>half.x or abs(offset.y)>half.y:continue
+			if ObstacleField.dungeon_sample(cell)!="wall":continue
+			var variant:=hash_value%3
+			if abs(offset.x)==half.x:
+				variant=4 if abs(offset.y)==half.y else 3
+			elif offset.y==half.y and abs(offset.x)==ObstacleField.DUNGEON_DOOR_HALF+1:
+				variant=5
+			return {"source":2,"atlas":Vector2i(variant,1 if site["terrain"]=="lava" else 0),"alternative":0}
 	if kind not in ["tree", "big_tree", "pine"]:
 		return {"source": 0, "atlas": ObstacleField.KIND_ATLAS[kind], "alternative": 0}
 	# 2×2局部竞争：孤立树完整保留；浓密格中只有一个成熟树冠，不依赖加载块边缘。

@@ -143,6 +143,111 @@ texture_region_size = Vector2i(64, 64)
 2:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_mhodu")
 2:0/0/custom_data_0 = "wood_roots"
 
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_vri2k"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_bnsp6"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_hff7j"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_h8u3k"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_rpvoh"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_jsfmv"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_ey3r1"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_bxid0"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_omt84"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_axmob"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_1ekrn"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="OccluderPolygon2D" id="OccluderPolygon2D_rrmud"]
+polygon = PackedVector2Array(-12.75, -12.75, 12.75, -12.75, 12.75, 12.75, -12.75, 12.75)
+
+[sub_resource type="PortableCompressedTexture2D" id="PortableCompressedTexture2D_bal6a"]
+_data = PackedByteArray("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")
+size_override = Vector2(384, 128)
+keep_compressed_buffer = true
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_kitxn"]
+texture = SubResource("PortableCompressedTexture2D_bal6a")
+texture_region_size = Vector2i(64, 64)
+0:0/0 = 0
+0:0/0/texture_origin = Vector2i(0, 23)
+0:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_vri2k")
+0:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+0:0/0/custom_data_0 = "castle"
+1:0/0 = 0
+1:0/0/texture_origin = Vector2i(0, 23)
+1:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_hff7j")
+1:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+1:0/0/custom_data_0 = "castle"
+2:0/0 = 0
+2:0/0/texture_origin = Vector2i(0, 23)
+2:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_rpvoh")
+2:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+2:0/0/custom_data_0 = "castle"
+3:0/0 = 0
+3:0/0/texture_origin = Vector2i(0, 23)
+3:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_ey3r1")
+3:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+3:0/0/custom_data_0 = "castle"
+4:0/0 = 0
+4:0/0/texture_origin = Vector2i(0, 23)
+4:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_omt84")
+4:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+4:0/0/custom_data_0 = "castle"
+5:0/0 = 0
+5:0/0/texture_origin = Vector2i(0, 23)
+5:0/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_1ekrn")
+5:0/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+5:0/0/custom_data_0 = "castle"
+0:1/0 = 0
+0:1/0/texture_origin = Vector2i(0, 23)
+0:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_bnsp6")
+0:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+0:1/0/custom_data_0 = "castle"
+1:1/0 = 0
+1:1/0/texture_origin = Vector2i(0, 23)
+1:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_h8u3k")
+1:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+1:1/0/custom_data_0 = "castle"
+2:1/0 = 0
+2:1/0/texture_origin = Vector2i(0, 23)
+2:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_jsfmv")
+2:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+2:1/0/custom_data_0 = "castle"
+3:1/0 = 0
+3:1/0/texture_origin = Vector2i(0, 23)
+3:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_bxid0")
+3:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+3:1/0/custom_data_0 = "castle"
+4:1/0 = 0
+4:1/0/texture_origin = Vector2i(0, 23)
+4:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_axmob")
+4:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+4:1/0/custom_data_0 = "castle"
+5:1/0 = 0
+5:1/0/texture_origin = Vector2i(0, 23)
+5:1/0/occlusion_layer_0/polygon_0/polygon = SubResource("OccluderPolygon2D_rrmud")
+5:1/0/physics_layer_0/polygon_0/points = PackedVector2Array(0, -15, 6.213, -6.213, 15, 0, 6.213, 6.213, 0, 15, -6.213, 6.213, -15, 0, -6.213, -6.213)
+5:1/0/custom_data_0 = "castle"
+
 [resource]
 tile_size = Vector2i(32, 32)
 occlusion_layer_0/light_mask = 1
@@ -152,3 +257,4 @@ custom_data_layer_0/name = "kind"
 custom_data_layer_0/type = 4
 sources/0 = SubResource("TileSetAtlasSource_klnmv")
 sources/1 = SubResource("TileSetAtlasSource_wsk64")
+sources/2 = SubResource("TileSetAtlasSource_kitxn")
