@@ -644,41 +644,54 @@ func _setup_hp_ghost_bar() -> void:
 	hp_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-## Boss 顶部血条：砖红丝带名牌 + TS BigBar 宽条，顶部居中；
-## 世界播报随实际名牌/血条下缘避让，击杀播报仍在底部独立通道。
-## 满血也显示——遭遇即有血量锚点（通用头顶条满血不显示）
+## Boss status stays in the top chrome when there is room. A compact,
+## readable name and real health bar replace the large ribbon over the arena.
 func _setup_boss_bar() -> void:
-	# 名牌走丝带签：RibbonLabel 即文本位（_on_boss_tracked 只写 text 不换节点）
-	var name_tag := HotwTheme.ribbon_tag("", 1, 360.0)
-	_boss_name_label = name_tag.get_node("RibbonLabel")
-	_boss_name_label.add_theme_font_size_override("font_size", 19)
+	var name_tag := PanelContainer.new()
+	name_tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_tag.custom_minimum_size = Vector2(240, 24)
+	var name_bg := StyleBoxFlat.new()
+	name_bg.bg_color = Color(0.075, 0.11, 0.14, 0.91)
+	name_bg.border_color = Color("a78a61")
+	name_bg.set_border_width_all(1)
+	name_bg.set_corner_radius_all(3)
+	name_bg.content_margin_top=1.0
+	name_bg.content_margin_bottom=1.0
+	name_tag.add_theme_stylebox_override("panel", name_bg)
+	_boss_name_label = Label.new()
+	_boss_name_label.name="BossName"
+	_boss_name_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	_boss_name_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+	_boss_name_label.add_theme_font_size_override("font_size", 17)
+	_boss_name_label.add_theme_color_override("font_color", Color("f5e4c1"))
+	_boss_name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	name_tag.add_child(_boss_name_label)
 	_boss_layer = VBoxContainer.new()
+	_boss_layer.add_theme_constant_override("separation", 1)
 	_boss_layer.add_child(name_tag)
 	_boss_bar = ProgressBar.new()
-	# 高 24 + 上下边距 8：BigBar_Fill 不透明带仅占纹理中部 ~20px，上下边距
-	# ×2 ≥ 条高时中心拉伸区变负、填充整条消失（隔离探针实证 m14/h22=0 红像素）
-	_boss_bar.custom_minimum_size = Vector2(520, 24)
+	_boss_bar.custom_minimum_size = Vector2(240, 16)
 	_boss_bar.show_percentage = false
-	# TS BigBar：框=拼接后的 BigBar_Base 九宫，填充=BigBar_Fill 原红横向平铺
+	_boss_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Retain the continuous source slot and red fill. Compact vertical margins
+	# keep a positive stretchable center at the lower height.
 	var fill := StyleBoxTexture.new()
 	fill.texture = HotwTheme.cropped_texture(HotwTheme.TS_UI + "/Bars/BigBar_Fill.png")
 	fill.texture_margin_left = 14.0
-	fill.texture_margin_top = 4.0
+	fill.texture_margin_top = 3.0
 	fill.texture_margin_right = 14.0
-	fill.texture_margin_bottom = 4.0
+	fill.texture_margin_bottom = 3.0
 	fill.axis_stretch_horizontal = StyleBoxTexture.AXIS_STRETCH_MODE_TILE
 	_boss_bar.add_theme_stylebox_override("fill", fill)
 	var boss_bg := StyleBoxTexture.new()
 	boss_bg.texture = HotwTheme.big_bar_base_texture()
 	boss_bg.texture_margin_left = 16.0
-	boss_bg.texture_margin_top = 4.0
+	boss_bg.texture_margin_top = 3.0
 	boss_bg.texture_margin_right = 16.0
-	boss_bg.texture_margin_bottom = 4.0
+	boss_bg.texture_margin_bottom = 3.0
 	_boss_bar.add_theme_stylebox_override("background", boss_bg)
 	_boss_layer.add_child(_boss_bar)
-	_boss_layer.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_boss_layer.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_boss_layer.position = Vector2(-260, 96)
+	_boss_layer.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	_boss_layer.visible = false
 	_boss_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	(get_node("Root") as Control).add_child(_boss_layer)
@@ -692,30 +705,72 @@ func _on_boss_tracked(active: bool, boss_name: String) -> void:
 	_boss_layer.visible = active
 	if active:
 		_boss_name_label.text = "⚔ %s" % boss_name
+		_layout_boss_hud()
+		# Region, tutorial and threat notices can arrive before the tracking
+		# signal. Keep the newest one visible and play the rest sequentially.
+		if not _toast_is_receipt and _toast_timer > 0.0 and toast_label.text.contains("\n"):
+			var lines := toast_label.text.split("\n", false)
+			var chosen := lines.size()-1
+			for i in lines.size():
+				if _boss_priority_notice(lines[i]):
+					chosen=i
+			var selected := lines[chosen]
+			lines.remove_at(chosen)
+			if not lines.is_empty():
+				_queue_normal_toast("\n".join(lines))
+			_show_toast(selected, false)
 	_layout_world_toast()
 
 
 func _layout_world_toast() -> void:
 	var top := 154.0
-	if _boss_layer != null and _boss_layer.visible:
-		# 容器首帧尚未排版时也预留真实最小高度；后续 resized 再跟随实值。
-		# 留出 12px，连收据底板的 10px 外扩也不压到 Boss 血条。
+	var fighting := _boss_layer != null and _boss_layer.visible
+	if fighting:
 		var boss_height := maxf(_boss_layer.size.y, _boss_layer.get_combined_minimum_size().y)
-		top = maxf(top, _boss_layer.position.y + boss_height + 12.0)
+		top = maxf(106.0, _boss_layer.position.y + boss_height + 12.0)
+	toast_label.add_theme_font_size_override("font_size", 18 if fighting else 20)
+	var root := get_node("Root") as Control
+	if fighting and not _toast_is_receipt:
+		# Ordinary notices belong near the status panel, out of the central
+		# view of the target and ground warning. Receipts retain their full
+		# center presentation instead of being squeezed into this lane.
+		toast_label.offset_left = -root.size.x*0.5+24.0
+		toast_label.offset_right = toast_label.offset_left+minf(392.0,root.size.x*0.35)
+		toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	else:
+		toast_label.offset_left = -246.0
+		toast_label.offset_right = 246.0
+		toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	toast_label.offset_top = top
 	toast_label.offset_bottom = top + 68.0
 
 
 func _layout_boss_hud() -> void:
+	if _boss_layer == null:
+		return
 	var root: Control = get_node("Root")
-	# 窄横屏仍保持居中，把丝带与血槽一起收进雷达左侧的对称空档。
-	# 先降低两层最小宽度，再缩容器，避免首次挂载仍被旧 520px 宽度撑开。
-	var width := clampf((%Minimap.position.x - 12.0 - root.size.x * 0.5) * 2.0, 240.0, 520.0)
+	var right: float = %Minimap.position.x - 12.0
+	var left: float = maxf(_hud_plate.position.x + _hud_plate.size.x,
+		_tracked_plate.position.x + _tracked_plate.size.x) + 12.0
+	var gap := right - left
+	var width := 0.0
+	var x := 0.0
+	var y := 0.0
+	if gap >= 240.0:
+		width = minf(gap, 320.0)
+		x = clampf((root.size.x-width)*0.5, left, right-width)
+		y = 16.0
+	else:
+		# An expanded quest log or a narrower safe area occupies the upper
+		# lane. Drop only the short status strip beneath it, not the action UI.
+		width = clampf((right-root.size.x*0.5)*2.0, 180.0, 280.0)
+		x = minf((root.size.x-width)*0.5, right-width)
+		y = maxf(106.0, _tracked_plate.position.y + _tracked_plate.size.y + 6.0)
 	_boss_bar.custom_minimum_size.x = width
-	(_boss_layer.get_child(0) as Control).custom_minimum_size.x = minf(360.0, width)
+	(_boss_layer.get_child(0) as Control).custom_minimum_size.x = width
 	_boss_layer.reset_size()
 	_boss_layer.size.x = width
-	_boss_layer.position = Vector2((root.size.x - width) * 0.5, 98)
+	_boss_layer.position = Vector2(x, y)
 	_layout_world_toast()
 
 
@@ -1617,7 +1672,7 @@ func _pick_passive(index: int, token: Dictionary = {}) -> void:
 # --- 氛围 ---
 
 func _on_threat_warning(_threat: float) -> void:
-	_toast("⚠ 高危区域：怪物更强，奖励也更丰厚")
+	_toast("⚠ 高危区域：敌人更强，奖励更丰厚")
 	threat_rect.color.a = 0.0
 	var tween := threat_rect.create_tween()
 	tween.tween_property(threat_rect, "color:a", 0.18, 0.25)
@@ -1662,6 +1717,8 @@ func _layout_quest_hud() -> void:
 	quest_label.position = _tracked_plate.position + Vector2(16, 10 if _quest_hud_wide else 0)
 	quest_label.custom_minimum_size = Vector2.ZERO
 	quest_label.size = _tracked_plate.size - Vector2(32, 20 if _quest_hud_wide else 0)
+	if _boss_layer != null and _boss_layer.visible:
+		_layout_boss_hud()
 
 
 func _on_quest_completed(receipt: String) -> void:
@@ -2095,6 +2152,16 @@ func _toast(message: String) -> void:
 		_toast_timer = 0.0
 	_toast_is_receipt = false
 	_set_receipt_backdrop(false)
+	if _boss_layer != null and _boss_layer.visible:
+		if _toast_timer <= 0.0 or toast_label.text.is_empty():
+			_show_toast(message, false)
+		elif _boss_priority_notice(message):
+			if toast_label.text != message:
+				_queue_normal_toast(toast_label.text)
+			_show_toast(message, false)
+		else:
+			_queue_normal_toast(message)
+		return
 	# 短窗合并：上一条刚显示不到 0.4s 时拼行，否则整条替换——
 	# 保证同帧连发的多条播报（进区提示+引导+警告）都看得见；
 	# 拼行封顶 TOAST_MAX_LINES，持续事件流不再无限增高
@@ -2109,12 +2176,24 @@ func _toast(message: String) -> void:
 	_toast_timer = TOAST_DURATION
 
 
+func _boss_priority_notice(message: String) -> bool:
+	return message.ends_with("第二阶段") or message.begins_with("⚠ 高危区域")
+
+
 func _show_toast(message: String, receipt: bool) -> void:
+	var fighting := _boss_layer != null and _boss_layer.visible
+	if fighting and not receipt and message.contains("\n"):
+		var lines := message.split("\n", false)
+		message = lines[0]
+		lines.remove_at(0)
+		if not lines.is_empty():
+			_toast_backlog.push_front({"message": "\n".join(lines), "receipt": false})
 	toast_label.text = message
 	toast_label.modulate.a = 1.0
-	_toast_timer = TOAST_DURATION
+	_toast_timer = 1.5 if fighting and not receipt and not _boss_priority_notice(message) else TOAST_DURATION
 	_toast_is_receipt = receipt
 	_set_receipt_backdrop(receipt)
+	_layout_world_toast()
 
 
 func _set_receipt_backdrop(enabled: bool) -> void:

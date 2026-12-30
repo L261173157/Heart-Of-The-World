@@ -206,6 +206,7 @@ func _test_boss_toast_layout(hud: CanvasLayer) -> void:
 			for message: String in ["熔岩龟王出现了", "熔岩龟王：第二阶段"]:
 				EventBus.boss_tracked.emit(true, "熔岩龟王")
 				hud.set("_toast_timer", 0.0)
+				hud.get("_toast_backlog").clear()
 				if message.ends_with("第二阶段"):
 					EventBus.hint_requested.emit(message)
 				else:
@@ -232,19 +233,28 @@ func _test_boss_toast_layout(hud: CanvasLayer) -> void:
 				EventBus.boss_tracked.emit(false, "")
 				_check(not boss.visible and is_equal_approx(toast.position.y, normal_top),
 					"离开Boss即时恢复播报位置且不会重复累积偏移")
-			# 活跃遭遇中安全区重排不能把提示重置回血条内；同帧三行仍完整容纳。
+			# 活跃遭遇中安全区重排不能压住血条；阶段即时，普通信息依次显示。
 			EventBus.boss_tracked.emit(true, "熔岩龟王")
 			hud.set("_toast_timer", 0.0)
+			hud.get("_toast_backlog").clear()
 			EventBus.world_event.emit("熔岩龟王出现了")
 			EventBus.hint_requested.emit("注意躲开蓄力重击")
 			EventBus.hint_requested.emit("熔岩龟王：第二阶段")
 			root.size.y -= 24.0
 			await get_tree().process_frame
 			await get_tree().process_frame
-			_check(toast.text.split("\n").size() == 3 and not toast.get_global_rect().grow(10).intersects(boss.get_global_rect()),
-				"活跃Boss随安全区重排后仍避让三行合并播报")
+			_check(toast.text == "熔岩龟王：第二阶段" and not toast.get_global_rect().grow(10).intersects(boss.get_global_rect()),
+				"活跃Boss阶段播报立即可见且不阻挡血条")
+			var queued: String = str(hud.get("_toast_backlog"))
+			_check(queued.contains("熔岩龟王出现了") and queued.contains("注意躲开蓄力重击"),
+				"普通播报保留待播，不在危险区域堆叠")
+			_check(boss.size.x <= 320.0 and boss.size.y <= 48.0, "紧凑Boss条保持小面积")
 			_check(root.get_global_rect().encloses(toast.get_global_rect().grow(10)), "合并播报保留安全区边界")
 			root.size.y += 24.0
+			hud._set_quest_hud("探索记录\n前往南门",true)
+			await get_tree().process_frame
+			_check(not boss.get_global_rect().intersects((hud.get("_tracked_plate") as Control).get_global_rect()), "展开任务栏也不遮挡Boss条")
+			hud._set_quest_hud("冒险日志",false)
 			EventBus.boss_tracked.emit(false, "")
 			_check(is_equal_approx(toast.position.y, normal_top), "安全区重排后隐藏Boss仍恢复原播报位置")
 	# 恢复后续既有模态和六键测试的基准视口。

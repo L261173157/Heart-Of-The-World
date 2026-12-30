@@ -224,6 +224,12 @@ func _ready() -> void:
 	else:
 		overlook.free()
 	_setup_fortress_relief()
+	var watchstone := preload("res://scripts/main/fortress_watchstone.gd").new()
+	if watchstone.setup(_sim):
+		watchstone.name = "FortressWatchstone"
+		add_child(watchstone)
+	else:
+		watchstone.free()
 	_restore_discovered_checkpoints()
 	# 首个区域即时提交（点查询，不等总览任务/Area 建立）：读档静默接回区域曲
 	# 与新开图播报的旧时序保持——Area 建立后同区域的 enter 事件被
