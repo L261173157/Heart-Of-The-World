@@ -103,10 +103,14 @@ func _run() -> void:
 	# Actual world fixture: idle actors are positioned outside detection distance;
 	# only position is controlled; no fake telegraph state or hit is injected.
 	var qsp := sim.find_species("青甲龟")
-	for off in [Vector2(-290,0),Vector2(-260,-95),Vector2(290,0),Vector2(260,95)]:
+	var wsp := sim.find_species("山猪")
+	for off in [Vector2(-290,0),Vector2(-260,-95),Vector2(290,0)]:
 		var b := _spawn(sim,qsp,region.id,at+off) as Boar
 		actors.append(b)
+	var wild:=_spawn(sim,wsp,region.id,at+Vector2(260,95)) as Goblin
+	actors.append(wild)
 	for i in 90: await _draw_frame()
+	_check(wild.get_node("WildBoarRig")._displayed,"山猪与青甲共享同一预算，实际同屏")
 	var corpse := actors[0]
 	var cr := corpse.get_node("QingjiaRig")
 	_check(RIG.active_count==4 and cr._displayed,"四个实际个体先占据敌方槽")
@@ -118,6 +122,8 @@ func _run() -> void:
 	actors.append(incoming)
 	var extra := _spawn(sim,qsp,region.id,at+Vector2(-300,100)) as Boar
 	actors.append(extra)
+	var additional:=_spawn(sim,wsp,region.id,at+Vector2(260,-90)) as Goblin
+	actors.append(additional)
 	var ir := incoming.get_node("QingjiaRig")
 	var got_tell:=false
 	for i in 180:
@@ -134,7 +140,7 @@ func _run() -> void:
 		await _draw_frame()
 		if rig._displayed and turtle.state==Guardian.S_WINDUP: break
 	_check(rig._displayed and RIG.active_count==4,"Boss 入场抢占低优先级槽，总敌方四槽")
-	_check(peak<=5 and gaps==0,"总实时上限5且每个活体只显示一种表现")
+	_check(peak<=5 and gaps==0 and RIG.active_count<=4,"总实时上限5且每个活体只显示一种表现")
 	await _capture("mixed-fight")
 	# Disable / re-enable while the real actors remain in the world.
 	GameState.settings["live_hero_rig"]=false
@@ -180,7 +186,7 @@ func _monitor() -> void:
 	if hr.ready_to_render and hr.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED: active+=1
 	for a in actors:
 		if not is_instance_valid(a): continue
-		var r:=a.get_node_or_null("LavaKingRig" if a is Guardian else "QingjiaRig")
+		var r:=a.get_node_or_null("LavaKingRig" if a is Guardian else ("WildBoarRig" if a is Goblin else "QingjiaRig"))
 		if not is_instance_valid(r): continue
 		var render: bool = r._displayed and is_instance_valid(r.output) and r.output.visible
 		var old:=a.visual.self_modulate.a>0.0

@@ -66,18 +66,48 @@ func setup(p_region_id: String, p_species_name: String, tint: Color, at_position
 func _draw() -> void:
 	if species_name != "山猪":
 		return
-	# 低矮土丘和暗洞口，与其他物种的动画小屋区分；同一受击锚点。
-	draw_set_transform(Vector2(4, 5), 0.0, Vector2(1.0, 0.49))
-	draw_circle(Vector2.ZERO, 38.0, Color(0.08, 0.10, 0.07, 0.39), true, -1.0, true)
+	# 山猪的浅窝：被拱松的泥、枯枝和卧席，不是通用的小屋。
+	# 图形只随已存在的 NestNode 出现；捣毁/重建仍走原模拟信号。
+	draw_set_transform(Vector2(5, 7), 0.0, Vector2(1.0, 0.51))
+	draw_circle(Vector2.ZERO, 42.0, Color(0.08, 0.10, 0.07, 0.32))
 	draw_set_transform(Vector2.ZERO)
-	draw_colored_polygon(PackedVector2Array([Vector2(-35, 4), Vector2(-31, -12), Vector2(-15, -24),
-		Vector2(6, -29), Vector2(28, -20), Vector2(39, -4), Vector2(30, 9), Vector2(-17, 13)]), Color("614d37"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-31, -12), Vector2(-15, -24), Vector2(6, -29),
-		Vector2(28, -20), Vector2(15, -12), Vector2(-11, -9)]), Color("a4865f"))
-	draw_colored_polygon(PackedVector2Array([Vector2(-15, 7), Vector2(-12, -1), Vector2(-5, -9),
-		Vector2(7, -10), Vector2(17, -4), Vector2(22, 7), Vector2(4, 10)]), Color("272c28"))
-	draw_line(Vector2(-24, -12), Vector2(-15, -18), Color("c1a078"), 2.0)
-	draw_line(Vector2(19, 6), Vector2(33, 7), Color("92754c"), 2.0)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(nest_key) & 0x7fffffff
+	var soil := PackedVector2Array([Vector2(-42, 4), Vector2(-37, -9), Vector2(-26, -17),
+		Vector2(-12, -20), Vector2(8, -24), Vector2(29, -15), Vector2(40, -3),
+		Vector2(38, 8), Vector2(16, 16), Vector2(-14, 17)])
+	draw_colored_polygon(soil, Color("65513a"))
+	# 暖色上沿与前侧被踏实的深色泥；地面中心保留实际巢位。
+	draw_colored_polygon(PackedVector2Array([Vector2(-37,-9),Vector2(-26,-17),Vector2(-12,-20),
+		Vector2(8,-24),Vector2(29,-15),Vector2(40,-3),Vector2(19,-6),Vector2(8,-12),
+		Vector2(-9,-10),Vector2(-24,-4)]),Color("b0956a"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-27,1),Vector2(-15,-8),Vector2(4,-11),
+		Vector2(22,-6),Vector2(29,3),Vector2(18,11),Vector2(-8,12),Vector2(-23,8)]),Color("383b2c"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-22,5),Vector2(-9,-2),Vector2(12,-4),
+		Vector2(23,3),Vector2(17,9),Vector2(-10,10)]),Color("80734b"))
+	# 只在地面泥形内放细碎像素，边缘枝叶不参与实际碰撞。
+	for i in 42:
+		var p := Vector2(rng.randi_range(-39,39),rng.randi_range(-22,15))
+		if not Geometry2D.is_point_in_polygon(p,soil): continue
+		if absf(p.x)<22 and p.y>-8 and p.y<11: continue
+		draw_rect(Rect2(p,Vector2(rng.randi_range(2,5),rng.randi_range(1,2))),
+			Color("c1a479") if i%3==0 else Color("524431"))
+	for i in 18:
+		var p := Vector2(rng.randi_range(-17,17),rng.randi_range(0,8))
+		var q := p+Vector2(rng.randi_range(-4,7),rng.randi_range(-3,2))
+		draw_line(p,q,Color("c4ae6b") if i%3==0 else Color("927f49"),1.5)
+	# 卧窝后沿松枝搭成天然遮蔽，低草和灌木保持柔软、不像堵路实体。
+	for base: Vector2 in [Vector2(-30,-13),Vector2(-18,-21),Vector2(5,-25),Vector2(23,-17)]:
+		draw_colored_polygon(PackedVector2Array([base+Vector2(-8,4),base+Vector2(-11,-2),
+			base+Vector2(-5,-12),base+Vector2(1,-7),base+Vector2(7,-13),
+			base+Vector2(11,1),base+Vector2(6,6)]),Color("40543b"))
+		draw_colored_polygon(PackedVector2Array([base+Vector2(-11,-2),base+Vector2(-5,-12),
+			base+Vector2(1,-7),base+Vector2(7,-13),base+Vector2(5,-1)]),Color("71824a"))
+		draw_line(base+Vector2(-7,4),base+Vector2(4,-7),Color("806747"),2)
+	for edge: Vector2 in [Vector2(-39,0),Vector2(-31,9),Vector2(35,7)]:
+		draw_line(edge,edge+Vector2(-4,-8),Color("6b793f"),2)
+		draw_line(edge,edge+Vector2(4,-11),Color("9a9c58"),2)
+		draw_line(edge,edge+Vector2(7,-4),Color("6b793f"),2)
 
 
 func _ready() -> void:

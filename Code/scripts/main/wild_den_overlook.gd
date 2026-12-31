@@ -296,6 +296,16 @@ func _draw_shelf(at: Vector2, size: float) -> void:
 	draw_colored_polygon(_poly(at, size, [Vector2(-25, -8), Vector2(-10, -22), Vector2(11, -25), Vector2(23, -16), Vector2(26, -5), Vector2(-15, 3)]), Color("52645d"))
 	draw_colored_polygon(_poly(at, size, [Vector2(-25, -8), Vector2(-10, -22), Vector2(11, -25), Vector2(23, -16), Vector2(0, -10)]), Color("a9a98d"))
 	draw_line(at + Vector2(-10, -22) * size, at + Vector2(11, -25) * size, Color("dcc7a0"), 2)
+	# 保留同一轮廓，在光面分出薄层节理和泥苔裂隙，让路标不似单色几何块。
+	draw_colored_polygon(_poly(at, size, [Vector2(-25,-8),Vector2(-12,-15),Vector2(2,-15),Vector2(0,-10),Vector2(-10,-8)]),Color("939b82"))
+	draw_colored_polygon(_poly(at, size, [Vector2(-15,3),Vector2(2,-2),Vector2(26,-5),Vector2(20,1),Vector2(4,5)]),Color("45544e"))
+	draw_line(at+Vector2(-15,-19)*size,at+Vector2(-5,-13)*size,Color("d2c7a6"),maxf(1.0,1.4*size))
+	draw_line(at+Vector2(5,-23)*size,at+Vector2(15,-16)*size,Color("7d8875"),maxf(1.0,1.2*size))
+	draw_line(at+Vector2(-11,-4)*size,at+Vector2(2,-5)*size,Color("788474"),maxf(1.0,1.1*size))
+	for i in 3:
+		var p:=at+Vector2(-19+9*i,2+sin(i*2.5)*3)*size
+		draw_rect(Rect2(p,Vector2(4,2)*size),Color("82915e"))
+
 
 
 func _poly(at: Vector2, size: float, points: Array[Vector2]) -> PackedVector2Array:
