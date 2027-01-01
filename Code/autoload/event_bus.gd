@@ -36,6 +36,8 @@ signal day_phase_changed(night: bool)
 signal game_day_advanced(day: int)
 ## 引导/剧情播报请求（tutorial → HUD toast 呈现）
 signal hint_requested(text: String)
+## 玩家主动读环境线索，非自动世界播报。
+signal exploration_read_requested(text: String)
 
 # --- 战斗 ---
 ## 击杀者造成的击杀（经验/掉落在击杀方处理）；monster_name 为带精英前缀/编号的

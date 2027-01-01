@@ -38,6 +38,7 @@ func _run() -> void:
 	var boss_background: StyleBoxTexture = hud.get("_boss_bar").get_theme_stylebox("background")
 	_check(boss_background.texture == HotwTheme.big_bar_base_texture(), "实际Boss血条使用连续拼接槽")
 	await _test_boss_toast_layout(hud)
+	await _test_exploration_reading(hud)
 	var controls: Array[String] = ["AttackBtn", "ShieldBtn", "DashBtn", "ShortcutBtn", "QuickSlotBtn", "MoreBtn"]
 	for canvas: Vector2 in [Vector2(1280, 720), Vector2(1560, 720), Vector2(1280, 960), Vector2(1160, 680)]:
 		root.set_anchors_preset(Control.PRESET_TOP_LEFT)
@@ -181,6 +182,60 @@ func _run() -> void:
 
 
 ## 真实视口与安全区根节点共同排版；覆盖遭遇、阶段提示、隐藏和再次遭遇。
+func _test_exploration_reading(hud: CanvasLayer) -> void:
+	var root: Control = hud.get_node("Root")
+	var toast: Label = hud.toast_label
+	var first := "石上刻着两道归痕：短痕顺原路回营；长痕沿西边碎石，绕到回风路石。"
+	var latest := "沿北侧碎石绕过旅舍就能回营。从营地东北边走，留意一对灰白断岩。风口石洼在营地东北边，要走一阵。看到浅色露岩，就离山猪巢不远了。"
+	for canvas:Vector2i in [Vector2i(1280,720),Vector2i(1560,720),Vector2i(1024,640)]:
+		get_tree().root.size=canvas
+		get_tree().root.content_scale_size=canvas
+		root.size=Vector2(canvas)
+		await get_tree().process_frame
+		hud._toast_timer=0.0
+		hud._toast_backlog.clear()
+		EventBus.boss_tracked.emit(false,"")
+		EventBus.exploration_read_requested.emit(first)
+		EventBus.exploration_read_requested.emit(latest)
+		EventBus.exploration_read_requested.emit(latest)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check(toast.text==latest and hud._toast_timer>=4.0 and hud._toast_is_reading,"主动阅读不堆叠且有足够阅读时间")
+		_check(toast.get_global_rect().end.x<=root.get_global_rect().get_center().x-20.0 and root.get_global_rect().encloses(toast.get_global_rect()),"阅读不压中央人物且在安全区域")
+		EventBus.world_event.emit("进入平原")
+		_check(toast.text==latest and hud._toast_backlog.size()==1,"普通自动播报不吞阅读")
+		EventBus.world_event.emit("⚠ 高危区域：敌人更强，奖励更丰厚")
+		_check(toast.text.begins_with("⚠ 高危区域") and not hud._toast_is_reading,"危险立即抢占")
+		hud._toast_receipt("任务完成：测试收据")
+		_check(hud._toast_is_receipt and toast.text.contains("测试收据"),"收据优先展示")
+		# Force a later receipt into the backlog rather than the short merge
+		# window; a long interrupted reading must not get ahead of it.
+		hud._toast_timer=0.8
+		hud._toast_receipt("任务完成：第二张收据")
+		EventBus.exploration_read_requested.emit(first)
+		EventBus.exploration_read_requested.emit(latest)
+		hud._process(1.0)
+		_check(hud._toast_is_receipt and toast.text=="任务完成：第二张收据","后续收据优先于积压阅读")
+		hud._toast_timer=0.0
+		for j in 3:
+			hud._process(0.0)
+			if hud._toast_is_reading:break
+			hud._toast_timer=0.0
+		_check(hud._toast_is_reading and toast.text==latest,"随后完整恢复最近阅读")
+		var left: float = hud._toast_timer
+		get_tree().paused=true
+		hud._process(12.0)
+		_check(hud._toast_timer==left and toast.text==latest,"暂停不消耗阅读时间")
+		get_tree().paused=false
+		hud._toast_timer=0.0;hud._toast_backlog.clear()
+		hud._toast_is_reading=false
+	get_tree().root.size=Vector2i(1280,720)
+	get_tree().root.content_scale_size=Vector2i(1280,720)
+	root.size=Vector2(1280,720)
+	await get_tree().process_frame
+
+
+
 func _test_boss_toast_layout(hud: CanvasLayer) -> void:
 	var root: Control = hud.get_node("Root")
 	var boss: Control = hud.get("_boss_layer")

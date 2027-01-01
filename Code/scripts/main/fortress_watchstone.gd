@@ -150,7 +150,7 @@ func interact()->void:
 	var q:=PhysicsRayQueryParameters2D.create(player.global_position,global_position,1)
 	q.exclude=[player.get_rid()]
 	if not get_world_2d().direct_space_state.intersect_ray(q).is_empty():return
-	EventBus.hint_requested.emit(observation_text())
+	EventBus.exploration_read_requested.emit(observation_text())
 
 func _draw()->void:
 	# Original angular ash-colored fallen slab, small warm etching, projected

@@ -101,13 +101,16 @@ func _run() -> void:
 	snap("01-natural")
 	# This local start is at the actual optional overlook. Read it using
 	# ordinary contextual touch, independently of the animal encounter.
-	EventBus.hint_requested.connect(func(t:String): observation=t)
+	EventBus.exploration_read_requested.connect(func(t:String): observation=t)
 	var ctx:=hero._current_context()
 	print("OBSERVE_CONTEXT ",ctx)
 	if ctx.get("available",false):
 		TouchInput.queue_interact(str(ctx.target_id))
 		for i in 4:await frame()
 	check(observation.contains("山猪") and GameState.tracked_quest_id.is_empty(),"optional truthful den observation without quest")
+	var hud:=world.get_node("HUD")
+	check(hud._toast_is_reading and hud.toast_label.text==observation and hud.toast_label.get_global_rect().end.x<hud.get_node("Root").get_global_rect().get_center().x,"actual den reading in side lane")
+	snap("01b-reading")
 	var approach:=animal.global_position
 	for i in 150:
 		var delta:=animal.global_position-hero.global_position

@@ -58,7 +58,7 @@ func _run() -> void:
 	await get_tree().physics_frame
 	_check(_hero.global_position.distance_to(_home) < 10.0 and GameState.player_snapshot == null, "从营地自然出生，无预存角色位置")
 	_foot_probe.radius = 20.0
-	EventBus.hint_requested.connect(func(message: String) -> void: _hints.append(message))
+	EventBus.exploration_read_requested.connect(func(message: String) -> void: _hints.append(message))
 	_landmarks.assign(view.trail_outcrops)
 	var approach: Vector2 = view._approach
 	_landmarks.append(approach)

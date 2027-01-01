@@ -62,6 +62,7 @@ const DAY_TOAST_MAX := 4
 
 var _toast_timer := 0.0
 var _toast_is_receipt := false
+var _toast_is_reading := false
 var _toast_backlog: Array[Dictionary] = []
 var _receipt_backdrop: StyleBoxFlat
 ## 战斗播报位（击杀/商店反馈专用通道）
@@ -189,6 +190,7 @@ func _ready() -> void:
 	EventBus.player_entered_region.connect(_on_region_entered)
 	EventBus.sim_tick_completed.connect(_on_sim_tick)
 	EventBus.hint_requested.connect(func(text: String) -> void: _toast(text))
+	EventBus.exploration_read_requested.connect(_read_toast)
 	_setup_fps_label()
 
 	%BtnStrength.pressed.connect(_open_stat_preview.bind("strength"))
@@ -708,7 +710,7 @@ func _on_boss_tracked(active: bool, boss_name: String) -> void:
 		_layout_boss_hud()
 		# Region, tutorial and threat notices can arrive before the tracking
 		# signal. Keep the newest one visible and play the rest sequentially.
-		if not _toast_is_receipt and _toast_timer > 0.0 and toast_label.text.contains("\n"):
+		if not _toast_is_receipt and not _toast_is_reading and _toast_timer > 0.0 and toast_label.text.contains("\n"):
 			var lines := toast_label.text.split("\n", false)
 			var chosen := lines.size()-1
 			for i in lines.size():
@@ -730,7 +732,7 @@ func _layout_world_toast() -> void:
 		top = maxf(106.0, _boss_layer.position.y + boss_height + 12.0)
 	toast_label.add_theme_font_size_override("font_size", 18 if fighting else 20)
 	var root := get_node("Root") as Control
-	if fighting and not _toast_is_receipt:
+	if (fighting or _toast_is_reading) and not _toast_is_receipt:
 		# Ordinary notices belong near the status panel, out of the central
 		# view of the target and ground warning. Receipts retain their full
 		# center presentation instead of being squeezed into this lane.
@@ -1208,8 +1210,15 @@ func _process(delta: float) -> void:
 			_toast_timer -= delta
 			toast_label.modulate.a = clampf(_toast_timer / TOAST_FADE, 0.0, 1.0)
 		if _toast_timer <= 0.0 and not _toast_backlog.is_empty():
-			var next_toast: Dictionary = _toast_backlog.pop_front()
-			_show_toast(str(next_toast["message"]), bool(next_toast["receipt"]))
+			# Receipts retain FIFO priority over interrupted readings.  A
+			# newer receipt must not wait through a long story replay.
+			var next_index := 0
+			for i in _toast_backlog.size():
+				if _toast_backlog[i]["receipt"]:
+					next_index = i
+					break
+			var next_toast: Dictionary = _toast_backlog.pop_at(next_index)
+			_show_toast(str(next_toast["message"]), bool(next_toast["receipt"]), bool(next_toast.get("reading", false)))
 		if _combat_toast_timer > 0.0:
 			_combat_toast_timer -= delta
 			_combat_toast.modulate.a = clampf(_combat_toast_timer / COMBAT_TOAST_FADE, 0.0, 1.0)
@@ -2142,7 +2151,39 @@ func _on_kill(xp_reward: int, gold_reward: int, monster_name: String, _species_n
 	_toast_combat("击杀 %s   +%d 经验  +%d 金币" % [monster_name, xp_reward, gold_reward])
 
 
+## 最新的主动阅读替换上一次，不叠三个多行段落。收据/危险可中断，随后保留最新一条。
+func _queue_reading(message: String) -> void:
+	for i in range(_toast_backlog.size()-1,-1,-1):
+		if _toast_backlog[i].get("reading",false):
+			_toast_backlog.remove_at(i)
+	_toast_backlog.append({"message":message,"receipt":false,"reading":true})
+
+
+func _read_toast(message: String) -> void:
+	# An already queued receipt is authoritative even when a lower
+	# priority notice is currently on screen.
+	for pending in _toast_backlog:
+		if pending["receipt"]:
+			_queue_reading(message)
+			return
+	if _toast_timer > 0.0 and (_toast_is_receipt or _boss_priority_notice(toast_label.text)):
+		_queue_reading(message)
+		return
+	# 用户主动选择新线索，旧的已可随时回去再读；不要落入自动播报拼接。
+	for i in range(_toast_backlog.size()-1,-1,-1):
+		if _toast_backlog[i].get("reading",false): _toast_backlog.remove_at(i)
+	_show_toast(message,false,true)
+
+
 func _toast(message: String) -> void:
+	if _toast_is_reading and _toast_timer > 0.0:
+		if _boss_priority_notice(message) or get_tree().paused:
+			_queue_reading(toast_label.text)
+			_show_toast(message,false)
+		else:
+			_queue_normal_toast(message)
+		return
+	_toast_is_reading = false
 	if _toast_is_receipt and _toast_timer > 0.0:
 		if not get_tree().paused:
 			_queue_normal_toast(message)
@@ -2174,15 +2215,16 @@ func _toast(message: String) -> void:
 		toast_label.text = message
 	toast_label.modulate.a = 1.0
 	_toast_timer = TOAST_DURATION
+	_layout_world_toast()
 
 
 func _boss_priority_notice(message: String) -> bool:
 	return message.ends_with("第二阶段") or message.begins_with("⚠ 高危区域")
 
 
-func _show_toast(message: String, receipt: bool) -> void:
+func _show_toast(message: String, receipt: bool, reading := false) -> void:
 	var fighting := _boss_layer != null and _boss_layer.visible
-	if fighting and not receipt and message.contains("\n"):
+	if fighting and not receipt and not reading and message.contains("\n"):
 		var lines := message.split("\n", false)
 		message = lines[0]
 		lines.remove_at(0)
@@ -2192,6 +2234,9 @@ func _show_toast(message: String, receipt: bool) -> void:
 	toast_label.modulate.a = 1.0
 	_toast_timer = 1.5 if fighting and not receipt and not _boss_priority_notice(message) else TOAST_DURATION
 	_toast_is_receipt = receipt
+	_toast_is_reading = reading
+	if reading:
+		_toast_timer = clampf(2.0 + float(message.length()) / 12.0,4.0,10.0)
 	_set_receipt_backdrop(receipt)
 	_layout_world_toast()
 
@@ -2216,7 +2261,7 @@ func _set_receipt_backdrop(enabled: bool) -> void:
 func _queue_normal_toast(message: String) -> void:
 	# 低优先级提示只保留一个最新三行组，不积攒过时的生态/教学播报。
 	for pending: Dictionary in _toast_backlog:
-		if not pending["receipt"]:
+		if not pending["receipt"] and not pending.get("reading",false):
 			var lines := (str(pending["message"]) + "\n" + message).split("\n")
 			pending["message"] = "\n".join(lines.slice(maxi(0, lines.size() - TOAST_MAX_LINES)))
 			return
@@ -2225,6 +2270,8 @@ func _queue_normal_toast(message: String) -> void:
 
 
 func _toast_receipt(message: String, item_receipt: Dictionary = {}) -> void:
+	if _toast_is_reading and _toast_timer > 0.0:
+		_queue_reading(toast_label.text)
 	# 完成/溢出收据不得被同帧掉落和宝箱摘要挤掉；超出三行时排队展示。
 	if _toast_is_receipt and _toast_timer > 0.0:
 		# 同类连续满仓掉落合并为精确数量，每种物品最多一张待播收据。

@@ -215,11 +215,11 @@ func interact() -> void:
 		return
 	match current_status():
 		"occupied":
-			EventBus.hint_requested.emit("山猪的巢还在用。可以静静观察，也可以绕开；拆巢后，山猪暂时不能在这里繁育。")
+			EventBus.exploration_read_requested.emit("山猪的巢还在用。可以静静观察，也可以绕开；拆巢后，山猪暂时不能在这里繁育。")
 		"rebuilding":
-			EventBus.hint_requested.emit("巢已被捣毁，这里暂时不能繁育。下次回来，可能会看见重建的巢。")
+			EventBus.exploration_read_requested.emit("巢已被捣毁，这里暂时不能繁育。下次回来，可能会看见重建的巢。")
 		_:
-			EventBus.hint_requested.emit("石洼旁现在没有记录中的山猪巢。没有巢，不代表附近一定没有山猪。")
+			EventBus.exploration_read_requested.emit("石洼旁现在没有记录中的山猪巢。没有巢，不代表附近一定没有山猪。")
 
 
 func _draw() -> void:

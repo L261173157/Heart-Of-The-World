@@ -67,7 +67,7 @@ func _run() -> void:
 	_check(view.current_status() == "occupied", "真实新世界初始巢存在")
 	var player := get_tree().get_first_node_in_group("player") as Player
 	var hints: Array[String] = []
-	EventBus.hint_requested.connect(func(message: String) -> void: hints.append(message))
+	EventBus.exploration_read_requested.connect(func(message: String) -> void: hints.append(message))
 	var west := world.get_node_or_null("CampWaymark1") as Node2D
 	var south := world.get_node_or_null("CampWaymark0") as Node2D
 	_check(west != null and south != null, "实装两处营地路石")

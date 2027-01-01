@@ -73,7 +73,7 @@ func interact() -> void:
 				story += "从营地%s边走，留意一对灰白断岩。" % overlook.heading_to(WorldConfig.spawn_pos(), overlook.trail_outcrops[0])
 			var direction: String = overlook.trail_heading(WorldConfig.spawn_pos())
 			story += "风口石洼在营地%s边，要走一阵。看到浅色露岩，就离山猪巢不远了。" % direction if overlook._approach.is_finite() else "风口石洼在营地%s边，要走一阵。" % direction
-	EventBus.hint_requested.emit(story)
+	EventBus.exploration_read_requested.emit(story)
 
 
 func _draw() -> void:

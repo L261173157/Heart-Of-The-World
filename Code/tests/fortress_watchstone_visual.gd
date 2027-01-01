@@ -139,12 +139,15 @@ func _run():
 	check(first and not died,"survive walking to the optional stone")
 	_snap("02-watchstone")
 	var ctx:Dictionary=hero._current_context()
-	EventBus.hint_requested.connect(func(t:String):read_text=t)
+	EventBus.exploration_read_requested.connect(func(t:String):read_text=t)
 	if ctx.get("available",false):
 		TouchInput.queue_interact(str(ctx.target_id))
 		for i in 5:await _frame()
 	print("CONTEXT ",ctx," text=",read_text)
 	check(read_text.contains("龟王") and read_text.contains("碎石"),"normal contextual interaction gives truthful retreat information")
+	var hud:=world.get_node("HUD")
+	check(hud._toast_is_reading and hud.toast_label.text==read_text and hud.toast_label.get_global_rect().end.x<hud.get_node("Root").get_global_rect().get_center().x,"actual stone reading in side lane")
+	_snap("02b-reading")
 	var near:=_path_between(path,index,path.size()-1)
 	var reached:=true
 	for i in range(1,near.size()):
