@@ -7,17 +7,27 @@ extends MonsterBase
 
 func setup(p_inst: MonsterInstance) -> void:
 	super(p_inst)
-	if inst.species.species_name == "山猪" and DisplayServer.get_name() != "headless" \
-			and get_node_or_null("WildBoarRig") == null:
-		add_child(load("res://scripts/main/hd2d/rig/wildboar_rig.gd").new())
+	if DisplayServer.get_name() == "headless":
+		return
+	match inst.species.species_name:
+		"山猪":
+			if get_node_or_null("WildBoarRig") == null:
+				add_child(load("res://scripts/main/hd2d/rig/wildboar_rig.gd").new())
+		"山羊":
+			if get_node_or_null("MountainGoatRig") == null:
+				add_child(load("res://scripts/main/hd2d/rig/mountain_goat_rig.gd").new())
 
 
-## 山猪原待机/行走条带没有 hurt 帧。仅在已有权威受击事件后通知表现，
+## 被动生物的原创骨骼受击表现。仅在已有权威受击事件后通知表现，
 ## 不能让骨骼动画触发伤害、改变仇恨或延长实际硬直。
 func _on_taken_damage(amount: float, _from_position: Vector2) -> void:
-	if inst.species.species_name != "山猪" or amount <= 0.0 or current_hp <= 0.0:
+	if amount <= 0.0 or current_hp <= 0.0:
 		return
-	var rig := get_node_or_null("WildBoarRig")
+	var rig: Node
+	match inst.species.species_name:
+		"山猪": rig = get_node_or_null("WildBoarRig")
+		"山羊": rig = get_node_or_null("MountainGoatRig")
+		_: return
 	if is_instance_valid(rig):
 		rig.on_actual_hit()
 

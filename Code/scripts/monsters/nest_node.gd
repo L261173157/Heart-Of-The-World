@@ -36,7 +36,7 @@ func setup(p_region_id: String, p_species_name: String, tint: Color, at_position
 	nest_key = "%s|%s" % [p_region_id, p_species_name]
 	_tint = tint
 	global_position = at_position
-	if species_name == "山猪":
+	if species_name in ["山猪", "山羊"]:
 		queue_redraw()
 	else:
 		var terrain := ""
@@ -64,6 +64,9 @@ func setup(p_region_id: String, p_species_name: String, tint: Color, at_position
 
 
 func _draw() -> void:
+	if species_name == "山羊":
+		_draw_goat_bedding()
+		return
 	if species_name != "山猪":
 		return
 	# 山猪的浅窝：被拱松的泥、枯枝和卧席，不是通用的小屋。
@@ -110,6 +113,40 @@ func _draw() -> void:
 		draw_line(edge,edge+Vector2(7,-4),Color("6b793f"),2)
 
 
+## 山羊栖息点：林缘露岩、干草卧床与采食痕迹。只显示已有的真实生态巢位。
+## 石面很低，不改变原 26px 可受击、身体不阻挡的语义。
+func _draw_goat_bedding() -> void:
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=hash(nest_key)&0x7fffffff
+	draw_set_transform(Vector2(4,7),0.0,Vector2(1.0,0.48))
+	draw_circle(Vector2.ZERO,39.0,Color(0.06,0.10,0.08,0.32))
+	draw_set_transform(Vector2.ZERO)
+	var bed:=PackedVector2Array([Vector2(-37,-4),Vector2(-22,-18),Vector2(8,-22),Vector2(31,-13),Vector2(37,3),Vector2(20,15),Vector2(-16,14),Vector2(-35,7)])
+	draw_colored_polygon(bed,Color("645b40"))
+	draw_colored_polygon(PackedVector2Array([Vector2(-27,-3),Vector2(-13,-11),Vector2(9,-12),Vector2(24,-5),Vector2(24,6),Vector2(4,11),Vector2(-21,8)]),Color("94845c"))
+	for i in 40:
+		var at:=Vector2(rng.randi_range(-31,31),rng.randi_range(-16,13))
+		if not Geometry2D.is_point_in_polygon(at,bed):continue
+		draw_line(at,at+Vector2(rng.randi_range(2,6),rng.randi_range(-2,2)),Color("c1b37e") if i%3==0 else Color("76694b"),1.4)
+	# Three different moss-edged low stone shelves, no humanoid hut.
+	for i in 3:
+		var at:=Vector2(-27+24*i,-14-4*sin(float(i)*1.9))
+		var k:=0.9 if i==1 else 0.68
+		draw_colored_polygon(PackedVector2Array([at+Vector2(-14,-1)*k,at+Vector2(-8,-13)*k,at+Vector2(11,-14)*k,at+Vector2(17,-3)*k,at+Vector2(9,5)*k,at+Vector2(-11,5)*k]),Color("55635d"))
+		draw_colored_polygon(PackedVector2Array([at+Vector2(-14,-1)*k,at+Vector2(-8,-13)*k,at+Vector2(11,-14)*k,at+Vector2(17,-3)*k,at+Vector2(1,0)*k]),Color("a3a597"))
+		draw_line(at+Vector2(-7,-12)*k,at+Vector2(11,-13)*k,Color("d2c5a9"),1.8)
+		draw_line(at+Vector2(-10,2)*k,at+Vector2(2,3)*k,Color("72864d"),2.0)
+	# Cropped grass and alternating cloven marks distinguish forage from a pig den.
+	for side in [-1,1]:
+		for i in 4:
+			var at:=Vector2(side*(26+i*3),3+i*4)
+			draw_line(at,at+Vector2(side*3,-5-(i%2)*2),Color("788b43"),2)
+	for i in 3:
+		var at:=Vector2(-7+7*i,13+3*i)
+		for side in [-1,1]:
+			draw_rect(Rect2(at+Vector2(side*2,0),Vector2(2,3)),Color("564b38"))
+
+
 func _ready() -> void:
 	# 独立碰撞层 4（不是怪物层 2）：巢穴可被攻击（攻击判定 mask 含 4），
 	# 但不再阻挡怪物与玩家的身体——怪物不顶自家巢滑动绕行、法弹不被巢吸弹
@@ -127,7 +164,7 @@ func take_damage(_amount: float, _from_position := Vector2.INF, _heavy := false,
 		var flash := create_tween()
 		_visual.modulate = Color(1.0, 0.5, 0.5)
 		flash.tween_property(_visual, "modulate", Color.WHITE, 0.15)
-	elif species_name == "山猪":
+	elif species_name in ["山猪", "山羊"]:
 		self_modulate = Color(1.0, 0.5, 0.5)
 		create_tween().tween_property(self, "self_modulate", Color.WHITE, 0.15)
 	if _hp > 0:

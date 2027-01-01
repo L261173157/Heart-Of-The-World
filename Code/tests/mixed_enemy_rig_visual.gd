@@ -104,13 +104,16 @@ func _run() -> void:
 	# only position is controlled; no fake telegraph state or hit is injected.
 	var qsp := sim.find_species("青甲龟")
 	var wsp := sim.find_species("山猪")
-	for off in [Vector2(-290,0),Vector2(-260,-95),Vector2(290,0)]:
+	var gsp := sim.find_species("山羊")
+	for off in [Vector2(-290,0),Vector2(-260,-95)]:
 		var b := _spawn(sim,qsp,region.id,at+off) as Boar
 		actors.append(b)
 	var wild:=_spawn(sim,wsp,region.id,at+Vector2(260,95)) as Goblin
 	actors.append(wild)
+	var goat:=_spawn(sim,gsp,region.id,at+Vector2(290,0)) as Goblin
+	actors.append(goat)
 	for i in 90: await _draw_frame()
-	_check(wild.get_node("WildBoarRig")._displayed,"山猪与青甲共享同一预算，实际同屏")
+	_check(wild.get_node("WildBoarRig")._displayed and goat.get_node("MountainGoatRig")._displayed,"山猪、山羊与青甲共享同一预算，实际同屏")
 	var corpse := actors[0]
 	var cr := corpse.get_node("QingjiaRig")
 	_check(RIG.active_count==4 and cr._displayed,"四个实际个体先占据敌方槽")
@@ -186,7 +189,7 @@ func _monitor() -> void:
 	if hr.ready_to_render and hr.viewport.render_target_update_mode!=SubViewport.UPDATE_DISABLED: active+=1
 	for a in actors:
 		if not is_instance_valid(a): continue
-		var r:=a.get_node_or_null("LavaKingRig" if a is Guardian else ("WildBoarRig" if a is Goblin else "QingjiaRig"))
+		var r:=a.get_node_or_null("LavaKingRig" if a is Guardian else (("MountainGoatRig" if a.inst.species.species_name=="山羊" else "WildBoarRig") if a is Goblin else "QingjiaRig"))
 		if not is_instance_valid(r): continue
 		var render: bool = r._displayed and is_instance_valid(r.output) and r.output.visible
 		var old:=a.visual.self_modulate.a>0.0
