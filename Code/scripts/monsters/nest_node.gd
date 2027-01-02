@@ -147,6 +147,25 @@ func _draw_goat_bedding() -> void:
 			draw_rect(Rect2(at+Vector2(side*2,0),Vector2(2,3)),Color("564b38"))
 
 
+## Optional, local information from an existing ecology node.
+## No marker, quest, loot, map knowledge grant or mutation.
+func can_observe() -> bool:
+	return species_name == "山羊" and not _destroyed and is_visible_in_tree() \
+		and not is_queued_for_deletion() and not GameState._load_incomplete \
+		and WorldSim.sim != null and bool(WorldSim.sim.nests.get(nest_key, {}).get("active", false))
+
+
+func observe() -> void:
+	if not can_observe() or get_tree().paused or GameState.dialogue_open:return
+	var player:=get_tree().get_first_node_in_group("player") as Player
+	if player==null or player._is_dead or player.global_position.distance_to(global_position)>=96.0:return
+	var ray:=PhysicsRayQueryParameters2D.create(player.global_position,global_position,1)
+	ray.exclude=[player.get_rid()]
+	ray.hit_from_inside=true
+	if not get_world_2d().direct_space_state.intersect_ray(ray).is_empty():return
+	EventBus.exploration_read_requested.emit("石边的草已经被踏平，泥上留着分趾的蹄印。这里是山羊使用的卧床；附近未必就有山羊。保留卧床，它们才能在此繁育。")
+
+
 func _ready() -> void:
 	# 独立碰撞层 4（不是怪物层 2）：巢穴可被攻击（攻击判定 mask 含 4），
 	# 但不再阻挡怪物与玩家的身体——怪物不顶自家巢滑动绕行、法弹不被巢吸弹

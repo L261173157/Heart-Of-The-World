@@ -1638,6 +1638,18 @@ func _current_context() -> Dictionary:
 			return {"available": true, "target_id": "camp:%s|%s|%s" % [
 				str(target.get("region_id", "")), str(target.get("species", "")), action],
 				"action": action, "label": str(context.get("label", "调查"))}
+	# Observations are optional fallback actions; don't steal established
+	# NPCs, doors, chests or task investigations.
+	var bed: NestNode
+	var nearest:=96.0
+	for node in get_tree().get_nodes_in_group("nests"):
+		if not node is NestNode or not node.can_observe():continue
+		var distance:=global_position.distance_to(node.global_position)
+		if distance<nearest and _attack_has_line_of_sight(node.global_position):
+			bed=node
+			nearest=distance
+	if bed!=null:
+		return {"available": true, "target_id": "nest:%d" % bed.get_instance_id(), "label": "观察", "target_title": "山羊卧床"}
 	return {"available": false, "target_id": "", "label": "交互"}
 
 
@@ -1663,6 +1675,9 @@ func _try_interact(target_id: String = "__nearest__") -> void:
 		var target := instance_from_id(current_id.trim_prefix("npc:").to_int())
 		if is_instance_valid(target) and target.has_method("interact"):
 			target.interact()
+	elif current_id.begins_with("nest:"):
+		var bed:=instance_from_id(current_id.trim_prefix("nest:").to_int()) as NestNode
+		if is_instance_valid(bed):bed.observe()
 	elif current_id.begins_with("camp:") or current_id.begins_with("outpost:"):
 		EventBus.camp_quest_action_requested.emit(str(context.get("action", "investigate")))
 	_refresh_context()
