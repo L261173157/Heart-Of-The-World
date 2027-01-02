@@ -327,6 +327,24 @@ static func sample_cell(cell: Vector2i) -> Dictionary:
 	return {"kind": kind, "r": info["r"], "tall": info["tall"]}
 
 
+## Read-only original canopy clump value for ground material painting.
+## Does not consult destroyed cells or live bodies; fallen-tree litter is
+## persistent terrain rather than a false cast shadow. The same seeded
+## noise is initialized before the chunk worker and never changed in flight.
+static func forest_litter_density(pos:Vector2,patch_id:String)->float:
+	_ensure()
+	if _in_interior_pocket(pos) or pos.distance_squared_to(BiomeMap.spawn_pos())<SPAWN_CLEAR*SPAWN_CLEAR:
+		return 0.0
+	var center:Variant=_center_by_id.get(patch_id,null)
+	var density:=(_clump.get_noise_2d(pos.x,pos.y)+1.0)*0.5
+	if center!=null:
+		# Original protected clearing remains light; fade its material
+		# at the actual radius so it doesn't acquire a second hard rim.
+		var rim:=clampf((pos.distance_to(center)-PATCH_CLEAR)/128.0,0.0,1.0)
+		density=lerpf(0.46,density,rim)
+	return density
+
+
 static func is_obstacle_cell(cell: Vector2i) -> bool:
 	return not sample_cell(cell).is_empty()
 

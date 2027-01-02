@@ -19,6 +19,7 @@ const SOURCES := {
 	"water": "res://assets/ts/Terrain/Tileset/Water Background color.png",
 }
 const TS := 16
+const FOREST_ART := preload("res://scripts/main/terrain/forest_floor_art.gd")
 ## 群系过渡带宽度（世界像素）：双斑块距离差在此宽度内线性混瓦
 const BLEND_PX := 160.0
 ## 对称群系渐变色阶；边界两侧权重均趋近 0.5，避免换主群系时颜色跳变。
@@ -119,12 +120,13 @@ static func ensure_atlases() -> void:
 		for alpha: float in OVERLAY_ALPHAS:
 			steps.append(_with_alpha(surface, alpha))
 		_overlays[terrain] = steps
+	FOREST_ART.ensure_atlas()
 	_ready = true
 
 
 ## 世界取样加一圈邻格；边界、岸线和纹理相位均不依赖块的大小与加载顺序。
-static func paint_chunk(origin: Vector2i, tiles: int) -> Image:
-	return _paint(origin, tiles, false)["image"]
+static func paint_chunk(origin: Vector2i, tiles: int, forest_detail:=true) -> Image:
+	return _paint(origin, tiles, false, forest_detail)["image"]
 
 
 ## Both maps are sampled in the same pass. The mask never changes gameplay or terrain pixels.
@@ -132,7 +134,7 @@ static func paint_streamed_chunk(origin: Vector2i, tiles: int) -> Dictionary:
 	return _paint(origin, tiles, true)
 
 
-static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary:
+static func _paint(origin: Vector2i, tiles: int, want_glint: bool, forest_detail:=true) -> Dictionary:
 	ensure_atlases()
 	var dim := tiles + 2
 	var terr1 := PackedStringArray()
@@ -141,6 +143,12 @@ static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary
 	var wet := PackedByteArray()
 	var liquid := PackedByteArray()
 	var mix := PackedFloat32Array()
+	var litter := PackedFloat32Array()
+	var forest_moss := PackedFloat32Array()
+	var woodland_cache:Dictionary={}
+	if forest_detail:
+		litter.resize(dim*dim)
+		forest_moss.resize(dim*dim)
 	terr1.resize(dim * dim)
 	terr2.resize(dim * dim)
 	mat1.resize(dim * dim)
@@ -167,6 +175,10 @@ static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary
 			wet[idx] = int(mat1[idx] == 2 or (mat1[idx] == 1 and t1 == "swamp"))
 			var dd := sqrt(float(field["d2"])) - sqrt(float(field["d1"]))
 			mix[idx] = clampf(1.0 - dd / BLEND_PX, 0.0, 1.0) * 0.5
+			if forest_detail and t1=="forest" and wet[idx]==0 and not CampaignLayout.reserved_ground(center) and not OutpostLayout.reserved_ground(center):
+				var material_pair:=_forest_material_pair(center,field["id1"],woodland_cache)
+				litter[idx]=material_pair.x
+				forest_moss[idx]=material_pair.y
 	var img := Image.create(tiles * TS, tiles * TS, false, Image.FORMAT_RGBA8)
 	var mask := PackedByteArray()
 	var side := tiles * 4
@@ -196,6 +208,11 @@ static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary
 				if material == 1:
 					var edges := _edge_mask(mat1, idx, dim, 1)
 					img.blend_rect(_patch_edges[t1], _edge_rect(edges, phase), dst)
+				if forest_detail and t1=="forest" and litter[idx]>0.0:
+					# Macro grass highlight, sparse warm moss in open gaps.
+					# Attenuate at natural biome transitions, preserving the old shore and route.
+					var strength:=1.0-mix[idx]*2.0 if terr2[idx]!=t1 else 1.0
+					FOREST_ART.overlay(img,dst,phase,lerpf(0.46,litter[idx],strength),forest_moss[idx]*strength)
 			# 跨群系只交融地被色板，不把次群系的水画到主群系可行地面上。
 			# 真水/熔岩岸线维持权威液体口径，不做跨岸 alpha 污染。
 			var w := mix[idx]
@@ -208,6 +225,29 @@ static func _paint(origin: Vector2i, tiles: int, want_glint: bool) -> Dictionary
 					_surface_rect(secondary, phase), dst)
 	var glint := Image.create_from_data(side, side, false, Image.FORMAT_R8, mask) if not mask.is_empty() else null
 	return {"image": img, "glint": glint}
+
+
+## Sample two visual-only fields on a fixed world lattice. Each cached
+## vertex is shared by 16 logical terrain tiles. Bilinear interpolation
+## preserves arbitrary window/partition equality without repeated noise
+## work per tile. Cache lifetime is one paint request, never shared.
+static func _forest_material_pair(pos:Vector2,patch_id:String,cache:Dictionary)->Vector2:
+	var lattice:=pos/64.0
+	var lo:=Vector2i(lattice.floor())
+	var f:=lattice-Vector2(lo)
+	var values:Array[Vector2]=[]
+	for delta:Vector2i in [Vector2i.ZERO,Vector2i.RIGHT,Vector2i.DOWN,Vector2i.ONE]:
+		var vertex:=lo+delta
+		var key:=Vector3i(vertex.x,vertex.y,0)
+		# Patch id matters for protected clearing attenuation. Store a
+		# per-vertex dictionary for the rare biome boundary tile.
+		var by_patch:Dictionary=cache.get(key,{})
+		if not by_patch.has(patch_id):
+			var at:=Vector2(vertex)*64.0
+			by_patch[patch_id]=Vector2(ObstacleField.forest_litter_density(at,patch_id),_vnoise(at.x/176.0,at.y/176.0,177))
+			cache[key]=by_patch
+		values.append(by_patch[patch_id])
+	return values[0].lerp(values[1],f.x).lerp(values[2].lerp(values[3],f.x),f.y)
 
 
 static func _edge_mask(values: Variant, idx: int, dim: int, match_value: int) -> int:
